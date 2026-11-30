@@ -581,3 +581,104 @@ button:disabled {
 .description {
   max-width: 40rem;
 }
+
+/* Reader account entry points */
+.eyebrow {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0 0 0.5rem;
+}
+
+.library-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.library-heading h1, .sign-in-panel h1 { margin: 0; }
+.library-heading p:last-child { margin-bottom: 0; }
+.primary-link, .sign-in-panel button {
+  display: inline-block;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: white;
+  text-decoration: none;
+}
+.primary-link:hover, .sign-in-panel button:hover { background: #163c5e; }
+.library-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.summary-card, .library-panel, .sign-in-panel {
+  padding: 1.3rem;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  text-decoration: none;
+}
+.summary-card:hover { border-color: var(--accent); }
+.summary-card strong { font-size: 2rem; margin: 0.25rem 0; }
+.summary-card small { color: var(--muted); }
+.library-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.library-panel h2 { margin: 0; font-size: 1.15rem; }
+.library-items { list-style: none; padding: 0; }
+.library-items li { display: grid; gap: 0.3rem; padding: 0.8rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.account-links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-top: 1.5rem; }
+.sign-in-panel { max-width: 29rem; margin: 3rem auto; padding: 2rem; }
+.sign-in-panel .login-form { max-width: none; }
+.sign-in-panel input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 0.3rem; }
+.summary-card:focus-visible, .primary-link:focus-visible, .sign-in-panel input:focus-visible, .sign-in-panel button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .library-summary, .library-panels { grid-template-columns: 1fr; }
+  .sign-in-panel { margin: 1rem auto; padding: 1.25rem; }
+}
+
+/* Account-only interactions */
+.account-tasks { margin-bottom: 1.5rem; }
+.account-tasks h2 { margin-top: 0; }
+.task-urgent strong { color: #9b1c1c; }
+.notice-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.35rem; padding: 0 0.3rem; border-radius: 1rem;
+  font-size: 0.75rem; font-weight: 700; background: #b91c1c; color: #fff;
+}
+.notice-badge[hidden], .fee-filters[hidden], .password-toggle[hidden] { display: none; }
+.notice-list { display: grid; gap: 1rem; }
+.notice-card { overflow-wrap: anywhere; }
+.notice-card.is-unread { border-left: 4px solid var(--accent); }
+.notice-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.notice-heading h2 { font-size: 1.15rem; margin: 0; }
+.notice-state, .fee-state { padding: 0.15rem 0.5rem; border-radius: 0.3rem; font-size: 0.85rem; background: #edf4fb; }
+.notice-current { padding: 0.65rem; background: #f0f5fb; border-radius: 0.3rem; }
+.account-button, .fee-filters button {
+  padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: 0.3rem;
+  font: inherit; background: #fff; color: var(--accent); cursor: pointer;
+}
+.account-button:hover, .fee-filters button:hover { background: #edf4fb; }
+.fee-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.fee-filters button[aria-pressed="true"] { color: white; background: var(--accent); }
+.fee-state--unpaid { background: #fff0e5; color: #9a3412; }
+.fee-state--paid { background: #e8f6ee; color: #166534; }
+.fee-state--cancelled { background: #edf0f4; color: var(--muted); }
+.account-table-wrap { overflow-x: auto; }
+.renewal-reason, .renewal-feedback { display: block; margin-top: 0.4rem; min-width: 8rem; max-width: 16rem; }
+[data-loan-row]:target { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sign-in-panel .password-toggle { justify-self: start; padding: 0.2rem 0; border: 0; background: transparent; color: var(--accent); text-decoration: underline; }
+.account-button:focus-visible, .fee-filters button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

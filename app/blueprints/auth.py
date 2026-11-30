@@ -2,11 +2,13 @@
 
 from datetime import timedelta
 from functools import wraps
+from urllib.parse import unquote, urlsplit
 
 from flask import (
     Blueprint,
     current_app,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -21,9 +23,26 @@ auth_bp = Blueprint("auth", __name__)
 
 
 def _safe_next(value):
-    if value and value.startswith("/") and not value.startswith("//"):
-        return value
+    if not value:
+        return None
+    decoded = value
+    # Reject encoded browser separators as well as literal external URLs.
+    for _ in range(5):
+        if (not decoded.startswith("/") or decoded.startswith("//")
+                or "\\" in decoded or any(ord(char) < 32 or ord(char) == 127 for char in decoded)):
+            return None
+        parsed = urlsplit(decoded)
+        if parsed.scheme or parsed.netloc:
+            return None
+        expanded = unquote(decoded)
+        if expanded == decoded:
+            return value
+        decoded = expanded
     return None
+
+
+def _landing_page():
+    return url_for("desk.index" if session.get("role") == "librarian" else "account.dashboard")
 
 
 def login_required(view):
@@ -32,8 +51,17 @@ def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not session.get("user_id"):
-            flash("Please log in.")
-            return redirect(url_for("auth.login", next=request.path))
+            if request.accept_mimetypes.best == "application/json":
+                return jsonify(ok=False, message="Your session has expired. Please sign in again.",
+                               login_url=url_for("auth.login", next=url_for("account.dashboard"))), 401
+            if request.method in ("GET", "HEAD"):
+                next_url = request.full_path if request.query_string else request.path
+                flash("Please log in.")
+            else:
+                # Never replay a write as GET after the user signs in again.
+                next_url = url_for("account.dashboard")
+                flash("Please log in again, then retry your action.")
+            return redirect(url_for("auth.login", next=next_url))
         return view(*args, **kwargs)
 
     return wrapped
@@ -47,6 +75,8 @@ def role_required(*roles):
         @login_required
         def wrapped(*args, **kwargs):
             if session.get("role") not in roles:
+                if request.accept_mimetypes.best == "application/json":
+                    return jsonify(ok=False, message="You do not have permission to perform this action."), 403
                 flash("You do not have permission to view that page.")
                 if session.get("role") == "librarian":
                     return redirect(url_for("desk.index"))
@@ -64,7 +94,8 @@ def librarian_required(view):
 
 @auth_bp.record_once
 def _configure_sessions(state):
-    state.app.config.setdefault("PERMANENT_SESSION_LIFETIME", timedelta(minutes=60))
+    state.app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=60)
+    state.app.config["SESSION_REFRESH_EACH_REQUEST"] = True
 
 
 @auth_bp.app_context_processor
@@ -98,7 +129,7 @@ def _find_user(username):
 def login():
     next_url = _safe_next(request.args.get("next")) or ""
     if session.get("user_id"):
-        return redirect(next_url or url_for("home"))
+        return redirect(next_url or _landing_page())
     return render_template("auth/login.html", username="", next_url=next_url)
 
 
@@ -107,10 +138,14 @@ def login_submit():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
     next_url = _safe_next(request.form.get("next") or request.args.get("next")) or ""
+    if not username or not password or len(username) > 50 or len(password) > 1024:
+        flash("Enter a username (up to 50 characters) and password (up to 1024 characters).")
+        return render_template("auth/login.html", username=username[:50], next_url=next_url), 400
     try:
         user = _find_user(username)
-    except Exception as exc:
-        flash(f"Could not reach the database: {exc}")
+    except Exception:
+        current_app.logger.exception("Login user lookup failed")
+        flash("Sign-in is temporarily unavailable. Please try again later.")
         return render_template("auth/login.html", username=username, next_url=next_url), 503
 
     password_matches = False
@@ -130,9 +165,7 @@ def login_submit():
 
     if next_url:
         return redirect(next_url, code=303)
-    if user["role"] == "librarian":
-        return redirect(url_for("desk.index"), code=303)
-    return redirect(url_for("catalogue.index"), code=303)
+    return redirect(_landing_page(), code=303)
 
 
 @auth_bp.post("/logout")

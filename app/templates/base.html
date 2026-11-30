@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Know Book{% endblock %}</title>
+  {% if current_user and current_user.role == 'reader' %}
+    <meta name="account-csrf-token" content="{{ account_csrf_token() }}">
+  {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -17,6 +20,11 @@
       {% if current_user %}
         {{ nav_link('Catalogue', url_for('catalogue.index'), ep in ('catalogue.index', 'catalogue.title_detail')) }}
         {% if current_user.role == "reader" %}
+          {{ nav_link('My Library', url_for('account.dashboard'), ep == 'account.dashboard') }}
+          <a class="nav-link{% if ep == 'account.notices' %} is-active{% endif %}"
+             href="{{ url_for('account.notices') }}"{% if ep == 'account.notices' %} aria-current="page"{% endif %}>
+            Notices <span class="notice-badge" data-unread-count hidden></span>
+          </a>
           {{ nav_link('Desk', url_for('desk.index'), ep in ('desk.index', 'desk.borrow', 'desk.return_copy')) }}
           {{ nav_link('My loans', url_for('account.loans'), ep in ('account.loans', 'account.renew_loan')) }}
           {{ nav_link('Fees', url_for('account.fees'), ep in ('account.fees', 'account.pay_fee')) }}
@@ -44,7 +52,7 @@
   <main class="site-main">
     {% with messages = get_flashed_messages() %}
       {% if messages %}
-        <ul class="flash">
+        <ul class="flash" role="status" aria-live="polite">
           {% for message in messages %}
             <li>{{ message }}</li>
           {% endfor %}
@@ -53,5 +61,10 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+  {% if current_user and current_user.role == 'reader' %}
+    <script src="{{ url_for('static', filename='account.js') }}" defer
+            data-notice-count-url="{{ url_for('account.notice_count') }}"></script>
+  {% endif %}
+  {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,13 @@
+{% if notice.current_status == 'ready' %}
+  <p class="notice-current">Current status: Ready to collect · Collect by {{ notice.collect_deadline }}</p>
+{% elif notice.current_status == 'expired' %}
+  <p class="notice-current">Current status: Expired. This reservation is no longer available for collection.</p>
+{% elif notice.current_status == 'cancelled' %}
+  <p class="notice-current">Current status: Cancelled. Collection is no longer available.</p>
+{% elif notice.current_status == 'fulfilled' %}
+  <p class="notice-current">Current status: Collected. Check My loans for your borrowing record.</p>
+{% elif notice.current_status == 'waiting' %}
+  <p class="notice-current">Current status: Waiting. Check My reservations for your queue position.</p>
+{% else %}
+  <p class="hint">Current reservation details are unavailable.</p>
+{% endif %}

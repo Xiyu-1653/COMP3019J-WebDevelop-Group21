@@ -1,21 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Login · Know Book{% endblock %}
 {% block content %}
-  <h1>Login</h1>
-  <p class="module-label">User &amp; Account Management</p>
-  <form method="post" action="{{ url_for('auth.login_submit') }}" class="login-form">
+  <section class="sign-in-panel">
+  <p class="eyebrow">Know Book</p>
+  <h1>Welcome back</h1>
+  <p class="module-label">Sign in to view your loans, manage reservations and check your library account.</p>
+  <form method="post" action="{{ url_for('auth.login_submit') }}" class="login-form" data-login-form>
     {% if next_url %}
       <input type="hidden" name="next" value="{{ next_url }}">
     {% endif %}
     <label>
       Username
-      <input type="text" name="username" value="{{ username }}" autocomplete="username" required>
+      <input type="text" name="username" value="{{ username }}" autocomplete="username" maxlength="50" required>
     </label>
     <label>
       Password
-      <input type="password" name="password" autocomplete="current-password" required>
+      <input type="password" id="login-password" name="password" autocomplete="current-password" maxlength="1024" required>
     </label>
+    <button type="button" class="password-toggle" data-password-toggle aria-controls="login-password" aria-pressed="false" hidden>Show password</button>
     <button type="submit">Log in</button>
+    <span class="hint" data-login-status role="status" aria-live="polite"></span>
   </form>
-  <p class="module-label">Demo accounts use password KnowBook123: librarian, alice, bob, carol, dave, eve.</p>
+  <p class="hint">Need an account or help signing in? Please contact the library desk.</p>
+  <p class="hint">For your privacy, your session expires after 60 minutes of inactivity.</p>
+  </section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='login.js') }}" defer></script>{% endblock %}

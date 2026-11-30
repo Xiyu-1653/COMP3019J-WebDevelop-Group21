@@ -59,7 +59,7 @@ class RouteTests(unittest.TestCase):
             self.assertIn(text, response.data)
 
     def test_login_success_and_role_destination(self):
-        for role,destination in [('reader','/catalogue'),('librarian','/desk')]:
+        for role,destination in [('reader','/my'),('librarian','/desk')]:
             with self.subTest(role=role), patch('app.blueprints.auth._find_user',return_value={'user_id':2,'username':'alice','password_hash':generate_password_hash('password'),'role':role,'reader_category':'undergraduate'}):
                 self.client.post('/logout')
                 response=self.client.post('/login',data={'username':'alice','password':'password'})
@@ -74,7 +74,7 @@ class RouteTests(unittest.TestCase):
 
     def test_login_database_failure_returns_503(self):
         with patch('app.blueprints.auth._find_user',side_effect=RuntimeError('unavailable')):
-            self.assertEqual(self.client.post('/login',data={'username':'alice'}).status_code,503)
+            self.assertEqual(self.client.post('/login',data={'username':'alice','password':'password'}).status_code,503)
 
     def test_logout_clears_authentication(self):
         self.login_session(); self.assertEqual(self.client.post('/logout').status_code,303)

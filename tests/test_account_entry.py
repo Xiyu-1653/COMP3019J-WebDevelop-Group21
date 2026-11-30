@@ -1,0 +1,141 @@
+"""Account entry regressions; no real database connections."""
+
+import unittest
+from datetime import timedelta
+from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
+
+from app import create_app
+from app.account_summary import load_reader_dashboard
+from app.blueprints.auth import _safe_next
+
+
+def dashboard_data():
+    return {
+        "summary": {"on_loan": 2, "due_soon": 1, "overdue": 1, "ready": 1,
+                    "waiting": 2, "unpaid_count": 1, "unpaid_amount": 5},
+        "loans": [{"loan_id": 1, "title_id": 1, "title": "My borrowed book",
+                   "overdue": True, "due_at": "2026-11-29 12:00"}],
+        "ready": [{"reservation_id": 1, "title_id": 2, "title": "My reserved book",
+                   "collect_deadline": "2026-12-02 12:00"}],
+    }
+
+
+class AccountEntryTests(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app()
+        self.app.config.update(TESTING=True, SECRET_KEY="test-only")
+        self.app.logger.disabled = True
+        self.addCleanup(setattr, self.app.logger, "disabled", False)
+        self.client = self.app.test_client()
+        guard = patch("pymysql.connect", side_effect=AssertionError("No real database"))
+        guard.start()
+        self.addCleanup(guard.stop)
+
+    def sign_in(self, role="reader"):
+        with self.client.session_transaction() as session:
+            session.update(user_id=2, username="alice", role=role, reader_category="undergraduate")
+
+    def test_session_is_sixty_minutes_and_expires_when_inactive(self):
+        self.assertEqual(self.app.config["PERMANENT_SESSION_LIFETIME"], timedelta(minutes=60))
+        self.assertTrue(self.app.config["SESSION_REFRESH_EACH_REQUEST"])
+        serializer = self.app.session_interface.get_signing_serializer(self.app)
+        with patch("itsdangerous.timed.time.time", return_value=100000):
+            cookie = serializer.dumps({"user_id": 2, "role": "reader", "_permanent": True})
+        self.client.set_cookie("session", cookie)
+        with patch("itsdangerous.timed.time.time", return_value=103601):
+            response = self.client.get("/my")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.location)
+
+    def test_login_preserves_search_and_filters(self):
+        target = "/catalogue?q=Algorithms&category=Computing&page=2"
+        response = self.client.get(target)
+        query = parse_qs(urlsplit(response.location).query)
+        self.assertEqual(query["next"], [target])
+        user = {"user_id": 2, "username": "alice", "password_hash": "mock",
+                "role": "reader", "reader_category": "undergraduate"}
+        with patch("app.blueprints.auth._find_user", return_value=user), patch(
+            "app.blueprints.auth.check_password_hash", return_value=True
+        ):
+            response = self.client.post("/login", data={"username": "alice", "password": "pass", "next": query["next"][0]})
+        self.assertEqual(response.location, target)
+
+    def test_encoded_external_redirects_are_rejected(self):
+        for value in ["//evil.test", "/\\evil.test", "/%5cevil.test", "/%2fevil.test",
+                      "/%252fevil.test", "/\nevil.test", "/%0devil.test"]:
+            with self.subTest(value=value):
+                self.assertIsNone(_safe_next(value))
+        self.assertEqual(_safe_next("/catalogue?q=Clean%20Code"), "/catalogue?q=Clean%20Code")
+
+    def test_expired_write_returns_to_account_instead_of_replaying_post_url(self):
+        with patch("app.blueprints.account.load_renew_loan") as renew:
+            response = self.client.post("/loans/10/renew")
+        renew.assert_not_called()
+        self.assertEqual(parse_qs(urlsplit(response.location).query)["next"], ["/my"])
+
+    def test_invalid_form_does_not_query_database(self):
+        for data in [{}, {"username": "  ", "password": "x"},
+                     {"username": "alice", "password": ""},
+                     {"username": "x" * 51, "password": "x"},
+                     {"username": "alice", "password": "x" * 1025}]:
+            with self.subTest(data_length=len(str(data))), patch("app.blueprints.auth._find_user") as find:
+                self.assertEqual(self.client.post("/login", data=data).status_code, 400)
+                find.assert_not_called()
+
+    def test_login_database_failure_does_not_expose_details(self):
+        with patch("app.blueprints.auth._find_user", side_effect=RuntimeError("PRIVATE_DB_HOST")):
+            response = self.client.post("/login", data={"username": "alice", "password": "pass"})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(b"PRIVATE_DB_HOST", response.data)
+
+    def test_dashboard_uses_only_session_identity(self):
+        self.sign_in()
+        with patch("app.blueprints.account.load_reader_dashboard", return_value=dashboard_data()) as load:
+            response = self.client.get("/my?reader_id=999")
+        load.assert_called_once_with(2)
+        self.assertEqual(response.status_code, 200)
+        for text in [b"My Library", b"My borrowed book", b"My reserved book", b"5.00", b"Self-service desk"]:
+            self.assertIn(text, response.data)
+
+    def test_dashboard_failure_is_distinct_from_empty_account(self):
+        self.sign_in()
+        with patch("app.blueprints.account.load_reader_dashboard", side_effect=RuntimeError("PRIVATE_DB_HOST")):
+            response = self.client.get("/my")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(b"PRIVATE_DB_HOST", response.data)
+        self.assertNotIn(b"You have no books", response.data)
+        self.assertIn(b"temporarily unavailable", response.data)
+
+    def test_dashboard_blocks_anonymous_and_librarian_before_loading(self):
+        with patch("app.blueprints.account.load_reader_dashboard") as load:
+            self.assertIn("/login", self.client.get("/my").location)
+            self.sign_in("librarian")
+            self.assertTrue(self.client.get("/my").location.endswith("/desk"))
+        load.assert_not_called()
+
+    def test_dashboard_queries_are_read_only_and_reader_scoped(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [
+            {"on_loan": 0, "due_soon": 0, "overdue": 0},
+            {"waiting": 0, "ready": 0}, {"unpaid_count": 0, "unpaid_amount": 0},
+        ]
+        cursor.fetchall.side_effect = [[], []]
+        with patch("app.account_summary.connect", return_value=connection):
+            data = load_reader_dashboard(42)
+        for call in cursor.execute.call_args_list:
+            sql, params = call.args
+            self.assertEqual(params, (42,))
+            self.assertTrue(sql.strip().startswith("SELECT"))
+            self.assertIn("reader_id = %s", sql)
+        self.assertEqual(data["summary"]["ready"], 0)
+        self.assertEqual(data["loans"], [])
+        connection.commit.assert_not_called()
+
+    def test_account_uses_circulation_renewal_service(self):
+        from app.blueprints import account
+        from borrow_return import renewal
+        self.assertIs(account.load_renew_loan, renewal.load_renew_loan)
+        self.assertIs(account.get_reader_loans, renewal.get_reader_loans)

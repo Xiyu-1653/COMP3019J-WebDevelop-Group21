@@ -62,6 +62,7 @@ Open http://127.0.0.1:5000/
 |------|--------|
 | Home | `/` |
 | Login | `/login` |
+| My Library (reader landing page) | `/my` |
 | Catalogue | `/catalogue` |
 | Title | `/title/<id>` |
 | My loans | `/my/loans` |
@@ -69,6 +70,49 @@ Open http://127.0.0.1:5000/
 | Desk | `/desk` |
 | Overdue | `/desk/overdue` |
 | Inventory | `/inventory` |
+
+Readers now land on **My Library** after signing in, unless they were opening a
+protected page (the original path and search filters are preserved). Librarians
+still land on the desk. My Library shows current loans, loans due within three
+days, overdue loans, unexpired ready reservations and unpaid fees. Its summary
+is read-only and uses the MySQL clock; refresh to see changes from another user.
+Self-service borrowing and returns keep their existing routes and rules.
+
+Sessions expire after **60 minutes of inactivity**. Set a long, random
+`SECRET_KEY` in `.env` and use the same key for all processes serving one site.
+Without a configured key, local development uses a random process key; restarting
+the server then signs users out. Demo credentials belong in this README rather
+than the public login form.
+
+The account loan page and renewal action use `borrow_return/renewal.py` as the
+single source of renewal rules. Account pages always obtain the reader ID from
+the signed-in session rather than request parameters.
+
+### Reader account interactions
+
+- `/my` highlights overdue books, approaching due dates, collection deadlines
+  and outstanding fees, linking to the existing account and reservation pages.
+- `/my/notices` lists the signed-in reader's notices with pagination. Readers
+  can mark one or all notices as read. The navigation badge refreshes on page
+  load and after these actions; it does not poll in the background.
+- Following a notice opens an account-owned reservation summary that reloads
+  the latest status. Past collection deadlines are displayed as expired without
+  changing reservation or copy records. Queue transitions remain owned by the
+  reservation module.
+- Renewal uses the existing circulation service. JavaScript adds an in-progress
+  state and updates the displayed due date after success. If the write result
+  cannot be confirmed, the reader is prompted to refresh rather than retry
+  blindly. Regular form submission also works without JavaScript.
+- Account notice and renewal forms include session-bound CSRF tokens. Fee
+  history adds status filters and desk payment guidance; it does not change fees.
+- Login supports showing/hiding the password and prevents repeated submission
+  while signing in. No registration or online payment workflow is introduced.
+
+Account regression tests (no database writes):
+
+```powershell
+python -m unittest tests.test_account tests.test_account_entry tests.test_account_interactions tests.test_routes -v
+```
 
 ## Connect a feature branch to main
 

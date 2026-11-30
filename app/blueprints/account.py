@@ -1,43 +1,54 @@
 """User & Account Management: personal loan records and renewal."""
 
-from flask import Blueprint, abort, flash, redirect, render_template, session, url_for
+import secrets
+from decimal import Decimal
 
-from app.blueprints.auth import login_required, role_required
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
+
+from app.blueprints.auth import role_required
 from common.db import connect
 
-try:
-    from borrow_return.service import LOAN_RULES
-except ImportError:
-    LOAN_RULES = {
-        "undergraduate": (14, 5),
-        "postgraduate": (30, 10),
-        "teaching_staff": (60, 10),
-    }
+from borrow_return.renewal import (
+    AccountError, get_reader_loans, load_reader_loans,
+    load_renew_loan, renew_loan_for_reader,
+)
+from app.account_summary import load_reader_dashboard
+from app import account_notices
 
 account_bp = Blueprint("account", __name__)
 
-LOAN_QUERY = """
-    SELECT
-        l.loan_id,
-        l.borrowed_at,
-        l.due_at,
-        l.returned_at,
-        l.renewal_count,
-        (l.returned_at IS NULL AND l.due_at < NOW()) AS overdue,
-        EXISTS (
-            SELECT 1 FROM reservation AS r
-            WHERE r.title_id = t.title_id AND r.status = 'waiting'
-        ) AS reserved,
-        c.barcode,
-        t.title_id,
-        t.title,
-        t.author
-    FROM loan AS l
-    JOIN copy AS c USING (copy_id)
-    JOIN title AS t USING (title_id)
-    WHERE l.reader_id = %s
-    ORDER BY (l.returned_at IS NULL) DESC, l.due_at ASC, l.loan_id DESC
-"""
+
+def _wants_json():
+    return request.accept_mimetypes.best == "application/json"
+
+
+def account_csrf_token():
+    if "_account_csrf" not in session:
+        session["_account_csrf"] = secrets.token_urlsafe(32)
+    return session["_account_csrf"]
+
+
+@account_bp.app_context_processor
+def account_template_helpers():
+    return {"account_csrf_token": account_csrf_token}
+
+
+@account_bp.before_request
+def protect_account_actions():
+    if request.method == "POST" and request.endpoint in {
+        "account.renew_loan", "account.mark_notice_read", "account.mark_all_notices_read"
+    } and session.get("user_id") and session.get("role") == "reader":
+        token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
+        if not secrets.compare_digest(str(session.get("_account_csrf", "")).encode(), str(token).encode()) or not token:
+            if _wants_json():
+                return jsonify(ok=False, message="This page has expired. Refresh it before trying again."), 400
+            abort(400, description="This page has expired. Refresh it before trying again.")
+
+
+@account_bp.after_request
+def private_account_response(response):
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 FEE_QUERY = """
     SELECT
@@ -58,52 +69,6 @@ FEE_QUERY = """
 """
 
 
-class AccountError(Exception):
-    """A personal-account action was refused by a business rule."""
-
-
-def _decorate_loan(row):
-    item = dict(row)
-    item["overdue"] = bool(item.get("overdue"))
-    item["reserved"] = bool(item.get("reserved"))
-    item["renewal_count"] = int(item.get("renewal_count") or 0)
-    can_renew, reason = _renewal_state(item)
-    item["can_renew"] = can_renew
-    item["renew_blocked_reason"] = reason
-    return item
-
-
-def _renewal_state(item):
-    if item.get("returned_at") is not None:
-        return False, "Returned loans cannot be renewed."
-    if item.get("overdue"):
-        return False, "Overdue loans cannot be renewed."
-    if item.get("renewal_count"):
-        return False, "This loan has already been renewed once."
-    if item.get("reserved"):
-        return False, "This title has a waiting reservation."
-    return True, ""
-
-
-def get_reader_loans(cursor, reader_id):
-    """Return ``(current, history)`` loan rows for one reader only."""
-    cursor.execute(LOAN_QUERY, (reader_id,))
-    current = []
-    history = []
-    for row in cursor.fetchall() or ():
-        item = _decorate_loan(row)
-        if item["returned_at"] is None:
-            current.append(item)
-        else:
-            history.append(item)
-    return current, history
-
-
-def load_reader_loans(reader_id):
-    with connect() as connection, connection.cursor() as cursor:
-        return get_reader_loans(cursor, reader_id)
-
-
 def get_reader_fees(cursor, reader_id):
     """Return fee rows that belong to one reader only."""
     cursor.execute(FEE_QUERY, (reader_id,))
@@ -115,71 +80,15 @@ def load_reader_fees(reader_id):
         return get_reader_fees(cursor, reader_id)
 
 
-def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
-    """Extend an open loan once. Raises LookupError if it is not this reader's."""
-    cursor.execute(
-        """
-        SELECT
-            l.loan_id,
-            l.reader_id,
-            l.due_at,
-            l.returned_at,
-            l.renewal_count,
-            c.title_id,
-            (l.returned_at IS NULL AND l.due_at < NOW()) AS overdue
-        FROM loan AS l
-        JOIN copy AS c USING (copy_id)
-        WHERE l.loan_id = %s
-        FOR UPDATE
-        """,
-        (loan_id,),
-    )
-    loan = cursor.fetchone()
-    if loan is None or int(loan["reader_id"]) != int(reader_id):
-        raise LookupError("loan is not owned by this reader")
-
-    cursor.execute(
-        "SELECT 1 FROM reservation WHERE title_id = %s AND status = 'waiting' LIMIT 1",
-        (loan["title_id"],),
-    )
-    can_renew, reason = _renewal_state(
-        {
-            "returned_at": loan["returned_at"],
-            "overdue": bool(loan["overdue"]),
-            "renewal_count": int(loan["renewal_count"] or 0),
-            "reserved": cursor.fetchone() is not None,
-        }
-    )
-    if not can_renew:
-        raise AccountError(reason)
-
+@account_bp.get("/my")
+@role_required("reader")
+def dashboard():
     try:
-        days = LOAN_RULES[reader_category][0]
-    except (KeyError, TypeError, IndexError):
-        raise AccountError("Your account does not have a borrowing period.") from None
-
-    cursor.execute(
-        """
-        UPDATE loan
-        SET due_at = DATE_ADD(due_at, INTERVAL %s DAY),
-            renewal_count = 1
-        WHERE loan_id = %s
-          AND reader_id = %s
-          AND returned_at IS NULL
-          AND renewal_count = 0
-        """,
-        (days, loan_id, reader_id),
-    )
-    if cursor.rowcount != 1:
-        raise AccountError("This loan could not be renewed.")
-    return days
-
-
-def load_renew_loan(loan_id, reader_id, reader_category):
-    with connect() as connection, connection.cursor() as cursor:
-        days = renew_loan_for_reader(cursor, loan_id, reader_id, reader_category)
-        connection.commit()
-        return days
+        data = load_reader_dashboard(session["user_id"])
+    except Exception:
+        current_app.logger.exception("Could not load reader dashboard")
+        return render_template("account/dashboard.html", data=None), 503
+    return render_template("account/dashboard.html", data=data)
 
 
 @account_bp.get("/my/loans")
@@ -190,8 +99,9 @@ def loans():
     past_loans = []
     try:
         current_loans, past_loans = load_reader_loans(session["user_id"])
-    except Exception as exc:
-        error = str(exc)
+    except Exception:
+        current_app.logger.exception("Could not load reader account records")
+        error = "Please try again later."
     return render_template(
         "account/loans.html",
         current_loans=current_loans,
@@ -207,20 +117,47 @@ def fees():
     fee_rows = []
     try:
         fee_rows = load_reader_fees(session["user_id"])
-    except Exception as exc:
-        error = str(exc)
-    return render_template("account/fees.html", fee_rows=fee_rows, error=error)
+    except Exception:
+        current_app.logger.exception("Could not load reader account records")
+        error = "Please try again later."
+    unpaid = [row for row in fee_rows if row["status"] == "unpaid"]
+    total = sum((Decimal(str(row["amount"])) for row in unpaid), Decimal("0"))
+    return render_template("account/fees.html", fee_rows=fee_rows, error=error,
+                           unpaid_count=len(unpaid), unpaid_amount=total)
 
 
 @account_bp.get("/my/notices")
-@login_required
+@role_required("reader")
 def notices():
-    return render_template(
-        "placeholder.html",
-        heading="Notices",
-        module="User & Account Management",
-        detail="Optional collection notices go here.",
-    )
+    try:
+        data = account_notices.load_notices(session["user_id"], request.args.get("page", 1, type=int))
+    except Exception:
+        current_app.logger.exception("Could not load reader notices")
+        return render_template("account/notices.html", data=None), 503
+    return render_template("account/notices.html", data=data)
+
+
+@account_bp.get("/my/notices/count")
+@role_required("reader")
+def notice_count():
+    try:
+        return jsonify(unread=account_notices.unread_count(session["user_id"]))
+    except Exception:
+        current_app.logger.exception("Could not load unread count")
+        return jsonify(message="Unread count is temporarily unavailable."), 503
+
+
+@account_bp.get("/my/notices/<int:notification_id>/reservation")
+@role_required("reader")
+def notice_reservation(notification_id):
+    try:
+        notice = account_notices.notice_reservation(session["user_id"], notification_id)
+    except Exception:
+        current_app.logger.exception("Could not load notice reservation")
+        return render_template("account/notice_reservation.html", notice=None), 503
+    if notice is None:
+        abort(404)
+    return render_template("account/notice_reservation.html", notice=notice)
 
 
 @account_bp.post("/loans/<int:loan_id>/renew")
@@ -233,14 +170,34 @@ def renew_loan(loan_id):
             session.get("reader_category"),
         )
     except LookupError:
+        if _wants_json():
+            return jsonify(ok=False, message="You cannot renew this loan."), 403
         abort(403)
     except AccountError as exc:
+        if _wants_json():
+            return jsonify(ok=False, message=str(exc)), 409
         flash(str(exc))
         return redirect(url_for("account.loans"))
-    except Exception as exc:
-        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Loan renewal failed")
+        if _wants_json():
+            return jsonify(ok=False, uncertain=True, message="Could not confirm renewal. Refresh your loans before retrying."), 503
+        flash("Could not renew your loan. Please try again later.")
         return redirect(url_for("account.loans"))
-    flash(f"Loan renewed. The due date was extended by {days} days.")
+    message = f"Loan renewed. The due date was extended by {days} days."
+    if _wants_json():
+        # The service has already committed. A failed follow-up read must never
+        # turn a successful renewal into a retryable write.
+        due_at = None
+        try:
+            current, _history = load_reader_loans(session["user_id"])
+            loan = next((row for row in current if int(row["loan_id"]) == loan_id), None)
+            if loan:
+                due_at = str(loan["due_at"])
+        except Exception:
+            current_app.logger.exception("Renewal committed; could not reload due date")
+        return jsonify(ok=True, message=message, due_at=due_at)
+    flash(message)
     return redirect(url_for("account.loans"))
 
 
@@ -252,7 +209,31 @@ def pay_fee(fee_id):
 
 
 @account_bp.post("/notices/<int:notification_id>/read")
-@login_required
+@role_required("reader")
 def mark_notice_read(notification_id):
-    flash("Marking a notice read is not implemented yet.")
-    return redirect(url_for("account.notices"))
+    return _mark_notices_read(notification_id)
+
+
+@account_bp.post("/my/notices/read-all")
+@role_required("reader")
+def mark_all_notices_read():
+    return _mark_notices_read()
+
+
+def _mark_notices_read(notification_id=None):
+    try:
+        account_notices.mark_read(session["user_id"], notification_id)
+    except LookupError:
+        if _wants_json():
+            return jsonify(ok=False, message="Notice not found."), 404
+        abort(404)
+    except Exception:
+        current_app.logger.exception("Could not mark reader notices read")
+        if _wants_json():
+            return jsonify(ok=False, message="Could not update notices. Please refresh and try again."), 503
+        flash("Could not update notices. Please try again later.")
+        return redirect(url_for("account.notices"))
+    if _wants_json():
+        return jsonify(ok=True, message="All notices marked as read." if notification_id is None else "Notice marked as read.")
+    flash("All notices marked as read." if notification_id is None else "Notice marked as read.")
+    return redirect(url_for("account.notices", page=request.form.get("page", 1, type=int)), code=303)
