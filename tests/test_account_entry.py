@@ -36,6 +36,13 @@ class AccountEntryTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session.update(user_id=2, username="alice", role=role, reader_category="undergraduate")
 
+    def post_login(self, data):
+        with self.client.session_transaction() as session:
+            session["_account_csrf"] = "test-csrf"
+        payload = {"csrf_token": "test-csrf"}
+        payload.update(data)
+        return self.client.post("/login", data=payload)
+
     def test_session_is_sixty_minutes_and_expires_when_inactive(self):
         self.assertEqual(self.app.config["PERMANENT_SESSION_LIFETIME"], timedelta(minutes=60))
         self.assertTrue(self.app.config["SESSION_REFRESH_EACH_REQUEST"])
@@ -58,7 +65,7 @@ class AccountEntryTests(unittest.TestCase):
         with patch("app.blueprints.auth._find_user", return_value=user), patch(
             "app.blueprints.auth.check_password_hash", return_value=True
         ):
-            response = self.client.post("/login", data={"username": "alice", "password": "pass", "next": query["next"][0]})
+            response = self.post_login({"username": "alice", "password": "pass", "next": query["next"][0]})
         self.assertEqual(response.location, target)
 
     def test_encoded_external_redirects_are_rejected(self):
@@ -80,12 +87,12 @@ class AccountEntryTests(unittest.TestCase):
                      {"username": "x" * 51, "password": "x"},
                      {"username": "alice", "password": "x" * 1025}]:
             with self.subTest(data_length=len(str(data))), patch("app.blueprints.auth._find_user") as find:
-                self.assertEqual(self.client.post("/login", data=data).status_code, 400)
+                self.assertEqual(self.post_login(data).status_code, 400)
                 find.assert_not_called()
 
     def test_login_database_failure_does_not_expose_details(self):
         with patch("app.blueprints.auth._find_user", side_effect=RuntimeError("PRIVATE_DB_HOST")):
-            response = self.client.post("/login", data={"username": "alice", "password": "pass"})
+            response = self.post_login({"username": "alice", "password": "pass"})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn(b"PRIVATE_DB_HOST", response.data)
 
@@ -95,7 +102,8 @@ class AccountEntryTests(unittest.TestCase):
             response = self.client.get("/my?reader_id=999")
         load.assert_called_once_with(2)
         self.assertEqual(response.status_code, 200)
-        for text in [b"My Library", b"My borrowed book", b"My reserved book", b"5.00", b"Self-service desk"]:
+        for text in [b"My Library", b"My borrowed book", b"My reserved book", b"5.00",
+                     b"Self-service desk", b"My reviews", b"Account settings"]:
             self.assertIn(text, response.data)
 
     def test_dashboard_failure_is_distinct_from_empty_account(self):
@@ -133,6 +141,28 @@ class AccountEntryTests(unittest.TestCase):
         self.assertEqual(data["summary"]["ready"], 0)
         self.assertEqual(data["loans"], [])
         connection.commit.assert_not_called()
+
+    def test_login_form_includes_csrf_token(self):
+        response = self.client.get("/login")
+        self.assertIn(b'name="csrf_token"', response.data)
+
+    def test_login_without_csrf_does_not_query_or_sign_in(self):
+        with patch("app.blueprints.auth._find_user") as find:
+            response = self.client.post("/login", data={"username": "alice", "password": "secret-pass"})
+        self.assertEqual(response.status_code, 400)
+        find.assert_not_called()
+        body = response.get_data(as_text=True)
+        self.assertIn("This page has expired", body)
+        self.assertNotIn("secret-pass", body)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("user_id", session)
+
+    def test_logout_without_csrf_keeps_the_session(self):
+        self.sign_in()
+        response = self.client.post("/logout")
+        self.assertEqual(response.status_code, 400)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["user_id"], 2)
 
     def test_account_uses_circulation_renewal_service(self):
         from app.blueprints import account

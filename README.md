@@ -67,6 +67,9 @@ Open http://127.0.0.1:5000/
 | Title | `/title/<id>` |
 | My loans | `/my/loans` |
 | My reservations | `/my/reservations` |
+| My reviews | `/my/reviews` |
+| Book reviews | `/titles/<id>/reviews` |
+| Account settings | `/my/settings` |
 | Desk | `/desk` |
 | Overdue | `/desk/overdue` |
 | Inventory | `/inventory` |
@@ -94,7 +97,8 @@ the signed-in session rather than request parameters.
   and outstanding fees, linking to the existing account and reservation pages.
 - `/my/notices` lists the signed-in reader's notices with pagination. Readers
   can mark one or all notices as read. The navigation badge refreshes on page
-  load and after these actions; it does not poll in the background.
+  load, after these actions, and when the reader returns to the browser tab.
+  It does not poll in the background.
 - Following a notice opens an account-owned reservation summary that reloads
   the latest status. Past collection deadlines are displayed as expired without
   changing reservation or copy records. Queue transitions remain owned by the
@@ -103,15 +107,23 @@ the signed-in session rather than request parameters.
   state and updates the displayed due date after success. If the write result
   cannot be confirmed, the reader is prompted to refresh rather than retry
   blindly. Regular form submission also works without JavaScript.
-- Account notice and renewal forms include session-bound CSRF tokens. Fee
+- Account notice and renewal forms include session-bound CSRF tokens. The same
+  token protects login, logout, password changes and review writes. Fee
   history adds status filters and desk payment guidance; it does not change fees.
 - Login supports showing/hiding the password and prevents repeated submission
   while signing in. No registration or online payment workflow is introduced.
+- `/titles/<id>/reviews` lists ratings and comments for one book. A reader can
+  create one review per book, then edit or delete only that review. `/my/reviews`
+  lists the signed-in reader's own reviews.
+- `/my/settings` shows the signed-in user's username, role, reader category and
+  account creation time, and can replace the password. The new password is stored
+  as a hash. There is no online payment.
 
 Account regression tests (no database writes):
 
 ```powershell
-python -m unittest tests.test_account tests.test_account_entry tests.test_account_interactions tests.test_routes -v
+python -m unittest tests.test_account tests.test_account_entry tests.test_account_interactions tests.test_routes tests.test_reviews tests.test_account_settings -v
+python -m unittest discover -s tests -v
 ```
 
 ## Connect a feature branch to main

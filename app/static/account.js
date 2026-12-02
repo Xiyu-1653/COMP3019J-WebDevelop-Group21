@@ -15,7 +15,18 @@
     }
   }
 
-  async function refreshCount() {
+  let unreadTask = null;
+
+  function refreshCount() {
+    if (unreadTask) return unreadTask;
+    unreadTask = loadUnreadCount().finally(() => {
+      unreadTask = null;
+    });
+    return unreadTask;
+  }
+
+  async function loadUnreadCount() {
+    if (!countUrl) return;
     try {
       const response = await fetch(countUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (!response.ok) throw new Error('Count unavailable');
@@ -35,9 +46,12 @@
     }
   }
 
-  // Read once on page load and after a notice action. Background polling would
-  // keep an otherwise inactive login session alive indefinitely.
+  // Read on load, after a notice action, and when the reader returns to this
+  // tab. There is no background timer, so an idle session can still expire.
   refreshCount();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshCount();
+  });
 
   async function post(form) {
     const response = await fetch(form.action, {

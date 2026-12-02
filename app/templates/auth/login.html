@@ -6,6 +6,7 @@
   <h1>Welcome back</h1>
   <p class="module-label">Sign in to view your loans, manage reservations and check your library account.</p>
   <form method="post" action="{{ url_for('auth.login_submit') }}" class="login-form" data-login-form>
+    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     {% if next_url %}
       <input type="hidden" name="next" value="{{ next_url }}">
     {% endif %}

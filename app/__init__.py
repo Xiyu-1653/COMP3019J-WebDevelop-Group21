@@ -12,6 +12,7 @@ from app.blueprints.auth import auth_bp
 from app.blueprints.catalogue import catalogue_bp
 from app.blueprints.desk import desk_bp
 from app.blueprints.reservations import reservations_bp
+from app.blueprints.reviews import reviews_bp
 from app.integrations import load_catalogue, loaded_modules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,7 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(catalogue_bp)
     app.register_blueprint(account_bp)
+    app.register_blueprint(reviews_bp)
     app.register_blueprint(desk_bp)
     app.register_blueprint(reservations_bp)
 

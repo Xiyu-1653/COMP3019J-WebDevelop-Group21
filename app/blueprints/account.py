@@ -1,11 +1,12 @@
 """User & Account Management: personal loan records and renewal."""
 
-import secrets
 from decimal import Decimal
 
 from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
-from app.blueprints.auth import role_required
+from app.account_settings import PasswordError, load_account, update_password
+from app.blueprints.auth import login_required, role_required
+from app.security import csrf_is_valid, reject_csrf, wants_json as _wants_json
 from common.db import connect
 
 from borrow_return.renewal import (
@@ -17,32 +18,22 @@ from app import account_notices
 
 account_bp = Blueprint("account", __name__)
 
-
-def _wants_json():
-    return request.accept_mimetypes.best == "application/json"
-
-
-def account_csrf_token():
-    if "_account_csrf" not in session:
-        session["_account_csrf"] = secrets.token_urlsafe(32)
-    return session["_account_csrf"]
-
-
-@account_bp.app_context_processor
-def account_template_helpers():
-    return {"account_csrf_token": account_csrf_token}
+PROTECTED_POSTS = frozenset({
+    "account.renew_loan",
+    "account.mark_notice_read",
+    "account.mark_all_notices_read",
+    "account.change_password",
+})
 
 
 @account_bp.before_request
 def protect_account_actions():
-    if request.method == "POST" and request.endpoint in {
-        "account.renew_loan", "account.mark_notice_read", "account.mark_all_notices_read"
-    } and session.get("user_id") and session.get("role") == "reader":
-        token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
-        if not secrets.compare_digest(str(session.get("_account_csrf", "")).encode(), str(token).encode()) or not token:
-            if _wants_json():
-                return jsonify(ok=False, message="This page has expired. Refresh it before trying again."), 400
-            abort(400, description="This page has expired. Refresh it before trying again.")
+    """Reject signed-in account writes that do not carry this session's token."""
+    if request.method != "POST" or request.endpoint not in PROTECTED_POSTS:
+        return None
+    if session.get("user_id") and not csrf_is_valid():
+        return reject_csrf()
+    return None
 
 
 @account_bp.after_request
@@ -237,3 +228,56 @@ def _mark_notices_read(notification_id=None):
         return jsonify(ok=True, message="All notices marked as read." if notification_id is None else "Notice marked as read.")
     flash("All notices marked as read." if notification_id is None else "Notice marked as read.")
     return redirect(url_for("account.notices", page=request.form.get("page", 1, type=int)), code=303)
+
+
+def _settings_failure(message, status):
+    if _wants_json():
+        return jsonify(ok=False, message=message), status
+    try:
+        profile = load_account(session["user_id"])
+    except Exception:
+        current_app.logger.exception("Could not reload account settings")
+        return render_template("account/settings.html", profile=None, form_error=message), 503
+    if profile is None:
+        abort(404)
+    return render_template("account/settings.html", profile=profile, form_error=message), status
+
+
+@account_bp.get("/my/settings")
+@login_required
+def settings():
+    """Show the signed-in user's own account details."""
+    try:
+        profile = load_account(session["user_id"])
+    except Exception:
+        current_app.logger.exception("Could not load account settings")
+        return render_template("account/settings.html", profile=None), 503
+    if profile is None:
+        abort(404)
+    return render_template("account/settings.html", profile=profile)
+
+
+@account_bp.post("/my/settings/password")
+@login_required
+def change_password():
+    """Change the signed-in user's password. A submitted user_id is ignored."""
+    try:
+        update_password(
+            session["user_id"],
+            request.form.get("current_password", ""),
+            request.form.get("new_password", ""),
+            request.form.get("confirm_password", ""),
+        )
+    except PasswordError as exc:
+        if exc.status == 404:
+            if _wants_json():
+                return jsonify(ok=False, message=str(exc)), 404
+            abort(404)
+        return _settings_failure(str(exc), exc.status)
+    except Exception:
+        current_app.logger.exception("Password change failed")
+        return _settings_failure("Could not update your password. Please try again later.", 503)
+    if _wants_json():
+        return jsonify(ok=True, message="Password updated.")
+    flash("Password updated.")
+    return redirect(url_for("account.settings"), code=303)

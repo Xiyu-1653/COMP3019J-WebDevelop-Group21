@@ -283,7 +283,7 @@ class AccountRouteTests(unittest.TestCase):
     def test_librarian_cannot_renew(self):
         self.login_session(role="librarian", user_id=1, username="librarian")
         with patch.object(account, "load_renew_loan") as renew:
-            response = self.client.post("/loans/1/renew")
+            response = self.client.post("/loans/1/renew", data={"csrf_token": "test-account-token"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/desk"))
         renew.assert_not_called()

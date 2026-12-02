@@ -1,6 +1,7 @@
 """Reader account actions, ownership and failure feedback, without MySQL writes."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from app import create_app, account_notices
@@ -150,6 +151,13 @@ class AccountInteractionTests(unittest.TestCase):
             self.assertEqual(response.status_code, code)
             self.assertEqual(response.json.get("uncertain", False), uncertain)
             self.assertNotIn("PRIVATE_HOST", response.get_data(as_text=True))
+
+    def test_notice_count_refreshes_when_the_tab_is_visible_again(self):
+        source = (Path(__file__).resolve().parents[1] / "app" / "static" / "account.js").read_text(encoding="utf-8")
+        self.assertIn("visibilitychange", source)
+        self.assertIn("visibilityState", source)
+        self.assertNotIn("setInterval", source)
+        self.assertNotIn("WebSocket", source)
 
 
 class NotificationQueryTests(unittest.TestCase):

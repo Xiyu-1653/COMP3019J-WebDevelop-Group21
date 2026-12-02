@@ -17,6 +17,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash
 
+from app.security import CSRF_MESSAGE, account_csrf_token, csrf_is_valid, reject_csrf
 from common.db import connect
 
 auth_bp = Blueprint("auth", __name__)
@@ -99,6 +100,11 @@ def _configure_sessions(state):
 
 
 @auth_bp.app_context_processor
+def inject_csrf_token():
+    return {"account_csrf_token": account_csrf_token}
+
+
+@auth_bp.app_context_processor
 def inject_current_user():
     if not session.get("user_id"):
         return {"current_user": None}
@@ -138,6 +144,9 @@ def login_submit():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
     next_url = _safe_next(request.form.get("next") or request.args.get("next")) or ""
+    if not csrf_is_valid():
+        flash(CSRF_MESSAGE)
+        return render_template("auth/login.html", username=username[:50], next_url=next_url), 400
     if not username or not password or len(username) > 50 or len(password) > 1024:
         flash("Enter a username (up to 50 characters) and password (up to 1024 characters).")
         return render_template("auth/login.html", username=username[:50], next_url=next_url), 400
@@ -170,6 +179,8 @@ def login_submit():
 
 @auth_bp.post("/logout")
 def logout():
+    if not csrf_is_valid():
+        return reject_csrf()
     session.clear()
     flash("You have been logged out.")
     return redirect(url_for("home"), code=303)
