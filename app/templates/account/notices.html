@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Notices · Know Book{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
+  <div class="library-heading">
+    <div><h1>Your notices</h1><p class="hint">Messages about your reservations, with their current status.</p></div>
+    {% if data and data.unread %}
+      <form method="post" action="{{ url_for('account.mark_all_notices_read') }}" data-notice-form data-read-all>
+        <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+        <input type="hidden" name="page" value="{{ data.page }}">
+        <button type="submit" class="account-button">Mark all as read</button>
+      </form>
+    {% endif %}
+  </div>
+  <p data-account-feedback role="status" aria-live="polite"></p>
+  {% if data is none %}
+    <p class="flash" role="alert">Your notices are temporarily unavailable. Please try again later.</p>
+  {% else %}
+    <p><span data-unread-total>{{ data.unread }}</span> unread notifications</p>
+    <div class="notice-list">
+      {% for notice in data.rows %}
+        <article class="library-panel notice-card{% if not notice.is_read %} is-unread{% endif %}" data-notice-card>
+          <div class="notice-heading">
+            <h2>{{ notice.title or 'Library update' }}</h2>
+            <span class="notice-state" data-notice-state>{{ 'Read' if notice.is_read else 'Unread' }}</span>
+          </div>
+          <p class="hint">Received {{ notice.created_at }}</p>
+          <p>{{ notice.message }}</p>
+          {% include 'account/_reservation_status.html' %}
+          <div class="account-links">
+            {% if notice.reservation_id %}
+              <a href="{{ url_for('account.notice_reservation', notification_id=notice.notification_id) }}">View this reservation</a>
+            {% endif %}
+            {% if notice.title_id %}<a href="{{ url_for('catalogue.title_detail', title_id=notice.title_id) }}">Book details</a>{% endif %}
+            {% if not notice.is_read %}
+              <form method="post" action="{{ url_for('account.mark_notice_read', notification_id=notice.notification_id) }}" data-notice-form>
+                <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+                <input type="hidden" name="page" value="{{ data.page }}">
+                <button type="submit" class="account-button">Mark as read</button>
+              </form>
+            {% endif %}
+          </div>
+        </article>
+      {% else %}
+        <div class="library-panel"><h2>No notices yet</h2><p>Reservation updates will appear here when the library sends them.</p><a href="{{ url_for('reservations.my_reservations') }}">Check my reservations</a></div>
+      {% endfor %}
+    </div>
+    {% if data.pages > 1 %}
+      <nav class="pagination" aria-label="Notice pages">
+        {% if data.page > 1 %}<a href="{{ url_for('account.notices', page=data.page - 1) }}">Previous</a>{% endif %}
+        <span>Page {{ data.page }} of {{ data.pages }}</span>
+        {% if data.page < data.pages %}<a href="{{ url_for('account.notices', page=data.page + 1) }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% endif %}
+{% endblock %}

@@ -2,7 +2,7 @@
 {% block title %}My loans · Know Book{% endblock %}
 {% block content %}
   <h1>My loans</h1>
-  <p class="module-label">User &amp; Account Management</p>
+  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
   <p>You can renew a current loan once, before it is overdue, if nobody is waiting for the title. Loan periods match the desk: 14 days for undergraduates, 30 for postgraduates and 60 for teaching staff.</p>
   <p><a href="{{ url_for('account.fees') }}">Fee history</a></p>
   {% if error %}
@@ -10,7 +10,7 @@
   {% endif %}
 
   <h2>On loan</h2>
-  <table class="data">
+  <div class="account-table-wrap"><table class="data">
     <thead>
       <tr>
         <th>Book</th>
@@ -23,36 +23,39 @@
     </thead>
     <tbody>
       {% for loan in current_loans %}
-        <tr{% if loan.overdue %} class="is-overdue"{% endif %}>
+        <tr id="loan-{{ loan.loan_id }}" data-loan-row{% if loan.overdue %} class="is-overdue"{% endif %}>
           <td>
             <a href="{{ url_for('catalogue.title_detail', title_id=loan.title_id) }}">{{ loan.title }}</a>
             <br>{{ loan.author }}
           </td>
           <td>{{ loan.barcode }}</td>
           <td>{{ loan.borrowed_at }}</td>
-          <td>{{ loan.due_at }}</td>
-          <td class="{% if loan.overdue %}status-overdue{% endif %}">
+          <td data-loan-due>{{ loan.due_at }}</td>
+          <td data-loan-state class="{% if loan.overdue %}status-overdue{% endif %}">
             {{ "Overdue" if loan.overdue else "On loan" }}
             {% if loan.renewal_count %} · Renewed{% endif %}
           </td>
           <td>
-            <form method="post" action="{{ url_for('account.renew_loan', loan_id=loan.loan_id) }}">
+            <form method="post" action="{{ url_for('account.renew_loan', loan_id=loan.loan_id) }}" data-renew-form>
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
               {% if loan.can_renew %}
                 <button type="submit">Renew</button>
               {% else %}
                 <button type="submit" disabled title="{{ loan.renew_blocked_reason }}">Renew</button>
+                <span class="hint renewal-reason">{{ loan.renew_blocked_reason }}</span>
               {% endif %}
             </form>
+            <span class="renewal-feedback hint" role="status" aria-live="polite" data-renew-feedback></span>
           </td>
         </tr>
       {% else %}
         <tr><td colspan="6">You have no books on loan.</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 
   <h2>Past loans</h2>
-  <table class="data">
+  <div class="account-table-wrap"><table class="data">
     <thead>
       <tr>
         <th>Book</th>
@@ -78,5 +81,5 @@
         <tr><td colspan="5">You have no past loans.</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 {% endblock %}

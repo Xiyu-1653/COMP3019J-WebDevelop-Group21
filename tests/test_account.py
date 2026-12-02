@@ -106,7 +106,9 @@ class LoanQueryTests(unittest.TestCase):
 class RenewalRuleTests(unittest.TestCase):
     def _cursor(self, loan, waiting=None):
         cursor = MagicMock()
-        cursor.fetchone.side_effect = [loan, waiting]
+        cursor.fetchone.side_effect = [
+            {"barcode": "KB-0001"}, {"title_id": 1, "status": "borrowed"}, loan, waiting
+        ]
         cursor.rowcount = 1
         return cursor
 
@@ -179,6 +181,7 @@ class AccountRouteTests(unittest.TestCase):
     def login_session(self, role="reader", user_id=2, username="alice", category="undergraduate"):
         with self.client.session_transaction() as session:
             session.update(
+                _account_csrf="test-account-token",
                 user_id=user_id,
                 username=username,
                 role=role,
@@ -190,7 +193,7 @@ class AccountRouteTests(unittest.TestCase):
             return [text for _category, text in session.get("_flashes", [])]
 
     def test_anonymous_account_pages_redirect_to_login(self):
-        for path in ("/my/loans", "/my/fees"):
+        for path in ("/my", "/my/loans", "/my/fees"):
             with self.subTest(path=path), patch.object(account, "load_reader_loans") as load:
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 302)
@@ -199,7 +202,7 @@ class AccountRouteTests(unittest.TestCase):
 
     def test_librarian_is_sent_away_from_reader_pages(self):
         self.login_session(role="librarian", user_id=1, username="librarian")
-        for path in ("/my/loans", "/my/fees"):
+        for path in ("/my", "/my/loans", "/my/fees"):
             with self.subTest(path=path), patch.object(account, "load_reader_loans") as load:
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 302)
@@ -249,12 +252,13 @@ class AccountRouteTests(unittest.TestCase):
         ):
             response = self.client.get("/my/loans")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Could not load your loans: unavailable", response.get_data(as_text=True))
+        self.assertIn("Could not load your loans: Please try again later.", response.get_data(as_text=True))
+        self.assertNotIn("unavailable", response.get_data(as_text=True))
 
     def test_renew_forwards_session_identity_and_reports_success(self):
         self.login_session(user_id=2, category="undergraduate")
         with patch.object(account, "load_renew_loan", return_value=14) as renew:
-            response = self.client.post("/loans/10/renew")
+            response = self.client.post("/loans/10/renew", data={"csrf_token": "test-account-token"})
         renew.assert_called_once_with(10, 2, "undergraduate")
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/my/loans"))
@@ -263,7 +267,7 @@ class AccountRouteTests(unittest.TestCase):
     def test_renew_other_reader_is_forbidden(self):
         self.login_session(user_id=2)
         with patch.object(account, "load_renew_loan", side_effect=LookupError) as renew:
-            response = self.client.post("/loans/2/renew")
+            response = self.client.post("/loans/2/renew", data={"csrf_token": "test-account-token"})
         renew.assert_called_once_with(2, 2, "undergraduate")
         self.assertEqual(response.status_code, 403)
 
@@ -272,14 +276,14 @@ class AccountRouteTests(unittest.TestCase):
         with patch.object(
             account, "load_renew_loan", side_effect=account.AccountError("Overdue loans cannot be renewed.")
         ):
-            response = self.client.post("/loans/1/renew")
+            response = self.client.post("/loans/1/renew", data={"csrf_token": "test-account-token"})
         self.assertEqual(response.status_code, 302)
         self.assertIn("Overdue loans cannot be renewed.", self._flashes())
 
     def test_librarian_cannot_renew(self):
         self.login_session(role="librarian", user_id=1, username="librarian")
         with patch.object(account, "load_renew_loan") as renew:
-            response = self.client.post("/loans/1/renew")
+            response = self.client.post("/loans/1/renew", data={"csrf_token": "test-account-token"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/desk"))
         renew.assert_not_called()
