@@ -23,6 +23,7 @@ PROTECTED_POSTS = frozenset({
     "account.mark_notice_read",
     "account.mark_all_notices_read",
     "account.change_password",
+    "account.pay_fee",
 })
 
 
@@ -195,7 +196,20 @@ def renew_loan(loan_id):
 @account_bp.post("/fees/<int:fee_id>/pay")
 @role_required("librarian")
 def pay_fee(fee_id):
-    flash("Recording a fee payment is not implemented yet.")
+    from borrow_return.fees import FeePaymentError, record_payment
+
+    try:
+        changed = record_payment(fee_id, session["user_id"])
+    except FeePaymentError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Could not record fee payment")
+        flash("Could not confirm payment. Refresh the fee list before retrying.")
+    else:
+        if changed:
+            flash("Offline payment recorded. The fee is now paid.")
+        else:
+            flash("This fee has already been paid.")
     return redirect(url_for("desk.overdue"))
 
 

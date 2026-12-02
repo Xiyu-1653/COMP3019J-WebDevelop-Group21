@@ -60,7 +60,7 @@ def load_overdue_loans():
         cursor.execute(
             """
             SELECT l.loan_id, u.username, t.title, c.barcode,
-                   l.due_at, l.returned_at, f.amount, f.status AS fee_status
+                   l.due_at, l.returned_at, f.fee_id, f.amount, f.status AS fee_status
             FROM loan AS l
             JOIN user AS u ON u.user_id = l.reader_id
             JOIN copy AS c USING (copy_id)
@@ -108,3 +108,32 @@ def load_fee_summary(reader_id):
         summary = cursor.fetchone()
     summary["overdue_amount"] = overdue_amount
     return summary
+
+
+class FeePaymentError(Exception):
+    """An offline payment could not be recorded."""
+
+
+def record_payment(fee_id, librarian_id):
+    """Mark an unpaid fee paid once; preserve its amount and history."""
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT user_id FROM user WHERE user_id = %s AND role = 'librarian'",
+            (librarian_id,),
+        )
+        if cursor.fetchone() is None:
+            raise FeePaymentError("A valid librarian account is required.")
+        cursor.execute("SELECT status FROM fee WHERE fee_id = %s FOR UPDATE", (fee_id,))
+        fee = cursor.fetchone()
+        if fee is None:
+            raise FeePaymentError("That fee does not exist.")
+        if fee["status"] == "paid":
+            return False
+        if fee["status"] != "unpaid":
+            raise FeePaymentError("Only unpaid fees can be marked as paid.")
+        cursor.execute(
+            "UPDATE fee SET status = 'paid' WHERE fee_id = %s AND status = 'unpaid'",
+            (fee_id,),
+        )
+        connection.commit()
+        return True

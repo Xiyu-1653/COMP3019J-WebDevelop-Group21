@@ -50,14 +50,21 @@ def index():
             context = {"query": query, "copies": [], "loans": [],
                        "error": "Could not load the desk. Please try again."}
         return render_template("borrow_return/self_service.html", **context)
+    from flask import current_app
+    from borrow_return.admin import load_records
+
     try:
-        context = service.desk_context(
-            barcode=request.args.get("barcode", ""),
+        context = load_records(
             reader_query=request.args.get("reader_query", ""),
+            book_query=request.args.get("book_query", request.args.get("barcode", "")),
+            status=request.args.get("status", ""),
             page=request.args.get("page", 1, type=int),
         )
-    except Exception as exc:
-        return _placeholder("Circulation desk", f"Circulation is connected, but failed: {exc}")
+    except Exception:
+        current_app.logger.exception("Could not load circulation records")
+        context = {"loans": [], "reader_query": "", "book_query": "", "status": "",
+                   "page": 1, "total_pages": 1, "total_loans": 0,
+                   "error": "Could not load borrowing records. Please try again."}
     return render_template("desk/index.html", **context)
 
 
@@ -138,5 +145,80 @@ def return_copy():
         q=request.form.get("q", "").strip(),
         barcode=barcode,
         reader_query=request.form.get("reader_query", "").strip(),
+        page=request.form.get("page", 1, type=int),
+    ))
+
+
+@desk_bp.post("/desk/titles/<int:title_id>/borrow")
+@role_required("reader")
+def borrow_from_title(title_id):
+    """Borrow from the catalogue without changing the existing desk workflow."""
+    from flask import current_app
+    from app.security import csrf_is_valid, reject_csrf
+    from borrow_return import service
+
+    if not csrf_is_valid():
+        return reject_csrf()
+    barcode = request.form.get("barcode", "").strip()
+    try:
+        due_at = service.self_borrow(session["user_id"], barcode, title_id=title_id)
+    except service.DeskError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Checkout from title page failed")
+        flash("Could not confirm borrowing. Check My loans before trying again.")
+    else:
+        flash(f"Copy borrowed. Due date: {due_at}. View it in My loans.")
+    return redirect(url_for("catalogue.title_detail", title_id=title_id))
+
+
+@desk_bp.post("/desk/assist/borrow")
+@librarian_required
+def assist_borrow():
+    from flask import current_app
+    from app.security import csrf_is_valid, reject_csrf
+    from borrow_return import admin, service
+
+    if not csrf_is_valid():
+        return reject_csrf()
+    try:
+        admin.borrow_for_reader(
+            request.form.get("reader_identifier", ""),
+            request.form.get("barcode", ""), session["user_id"],
+        )
+    except service.DeskError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Assisted checkout failed")
+        flash("Could not confirm borrowing. Refresh the records before retrying.")
+    else:
+        flash("Copy issued. The loan is now visible in the reader's account.")
+    return redirect(url_for("desk.index"))
+
+
+@desk_bp.post("/desk/assist/return/<int:loan_id>")
+@librarian_required
+def assist_return(loan_id):
+    from flask import current_app
+    from app.security import csrf_is_valid, reject_csrf
+    from borrow_return import admin, service
+
+    if not csrf_is_valid():
+        return reject_csrf()
+    try:
+        reservation_id = admin.return_loan(loan_id, session["user_id"])
+    except service.DeskError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Assisted return failed")
+        flash("Could not confirm return. Refresh the records before retrying.")
+    else:
+        if reservation_id is None:
+            flash("Copy returned. The reader's account has been updated.")
+        else:
+            flash("Copy returned and held for the next reservation. The reader's account has been updated.")
+    return redirect(url_for(
+        "desk.index", reader_query=request.form.get("reader_query", ""),
+        book_query=request.form.get("book_query", ""), status=request.form.get("status", ""),
         page=request.form.get("page", 1, type=int),
     ))
