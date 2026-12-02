@@ -57,7 +57,10 @@ def _validate_new_password(current_password, new_password, confirm_password):
 def update_password(user_id, current_password, new_password, confirm_password):
     """Replace this account's password after the current one checks out.
 
-    The stored value is a hash. Other accounts are never updated.
+    The stored value is a hash. The update matches the hash that was just
+    checked, so two requests using the same old password cannot both commit:
+    the second finds that the stored hash has already changed. Other accounts
+    are never updated.
     """
     _validate_new_password(current_password, new_password, confirm_password)
     with connect() as connection:
@@ -70,12 +73,24 @@ def update_password(user_id, current_password, new_password, confirm_password):
                 row = cursor.fetchone()
                 if row is None:
                     raise PasswordError("Account not found.", 404)
-                if not check_password_hash(row["password_hash"], current_password):
+                original_hash = row["password_hash"]
+                if not check_password_hash(original_hash, current_password):
                     raise PasswordError("Current password is incorrect.")
+                # Hash outside the update. The WHERE clause is the concurrency guard.
                 cursor.execute(
-                    "UPDATE user SET password_hash = %s WHERE user_id = %s",
-                    (generate_password_hash(new_password), user_id),
+                    """
+                    UPDATE user
+                    SET password_hash = %s
+                    WHERE user_id = %s AND password_hash = %s
+                    """,
+                    (generate_password_hash(new_password), user_id, original_hash),
                 )
+                if cursor.rowcount != 1:
+                    raise PasswordError(
+                        "Your password was changed in another session. "
+                        "Enter the latest password and try again.",
+                        409,
+                    )
             connection.commit()
         except Exception:
             connection.rollback()

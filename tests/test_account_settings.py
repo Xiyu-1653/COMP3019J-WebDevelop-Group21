@@ -68,15 +68,17 @@ class PasswordServiceTests(unittest.TestCase):
 
     def test_correct_password_is_stored_as_a_hash_for_that_user_only(self):
         connection, cursor = mock_connection()
-        cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
+        original = generate_password_hash("current-password")
+        cursor.fetchone.return_value = {"password_hash": original}
         updated = "updated-password"
         with patch("app.account_settings.connect", return_value=connection):
             update_password(2, "current-password", updated, updated)
         sql, params = cursor.execute.call_args.args
         self.assertIn("UPDATE user", sql)
-        self.assertIn("WHERE user_id = %s", sql)
+        self.assertIn("WHERE user_id = %s AND password_hash = %s", sql)
         self.assertNotIn(updated, sql)
         self.assertEqual(params[1], 2)
+        self.assertEqual(params[2], original)
         self.assertNotEqual(params[0], updated)
         self.assertTrue(check_password_hash(params[0], updated))
         self.assertFalse(check_password_hash(params[0], "current-password"))
@@ -92,6 +94,18 @@ class PasswordServiceTests(unittest.TestCase):
                     update_password(2, "current-password", updated, updated)
                 stored = cursor.execute.call_args.args[1][0]
                 self.assertTrue(check_password_hash(stored, updated))
+
+    def test_lost_password_race_does_not_commit(self):
+        connection, cursor = mock_connection()
+        cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
+        cursor.rowcount = 0
+        with patch("app.account_settings.connect", return_value=connection):
+            with self.assertRaises(PasswordError) as caught:
+                update_password(2, "current-password", "updated-password", "updated-password")
+        self.assertEqual(caught.exception.status, 409)
+        self.assertNotIn("current-password", str(caught.exception))
+        connection.commit.assert_not_called()
+        connection.rollback.assert_called()
 
 
 class AccountSettingsRouteTests(unittest.TestCase):
@@ -170,7 +184,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.location.endswith("/my/settings"))
         sql, params = cursor.execute.call_args.args
-        self.assertIn("WHERE user_id = %s", sql)
+        self.assertIn("WHERE user_id = %s AND password_hash = %s", sql)
         self.assertEqual(params[1], 2)
         self.assertNotEqual(params[0], "updated-password")
         self.assertTrue(check_password_hash(params[0], "updated-password"))
@@ -178,6 +192,22 @@ class AccountSettingsRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             self.assertEqual(session["user_id"], 2)
             self.assertIn("Password updated.", [text for _, text in session["_flashes"]])
+
+    def test_password_changed_elsewhere_returns_409_and_does_not_commit(self):
+        self.sign_in()
+        connection, cursor = mock_connection()
+        cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
+        cursor.rowcount = 0
+        with patch("app.account_settings.connect", return_value=connection):
+            response = self.client.post(
+                "/my/settings/password",
+                data=self.password_form(),
+                headers={"Accept": "application/json"},
+            )
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(response.json["ok"])
+        self.assertNotIn("current-password", response.get_data(as_text=True))
+        connection.commit.assert_not_called()
 
     def test_wrong_current_password_is_rejected(self):
         self.sign_in()

@@ -14,6 +14,15 @@ def unread_count(reader_id):
         return int(cursor.fetchone()["unread"])
 
 
+def _page_number(page):
+    """Return a positive page. Invalid values start again at page 1."""
+    try:
+        number = int(page)
+    except (TypeError, ValueError):
+        return 1
+    return number
+
+
 def load_notices(reader_id, page=1):
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
@@ -22,7 +31,7 @@ def load_notices(reader_id, page=1):
         )
         summary = cursor.fetchone()
         pages = max(1, (int(summary["total"]) + PAGE_SIZE - 1) // PAGE_SIZE)
-        page = min(max(1, page), pages)
+        page = min(max(1, _page_number(page)), pages)
         cursor.execute(
             """
             SELECT n.notification_id, n.message, n.created_at, n.is_read,
@@ -43,7 +52,13 @@ def load_notices(reader_id, page=1):
 
 
 def mark_read(reader_id, notification_id=None):
-    """Idempotently update only this reader's notices, never the reservation."""
+    """Mark this reader's notices read without touching the reservation.
+
+    Repeating the action, or running it in two sessions, leaves each notice
+    read once. Mark-all is one update of the rows that are unread when the
+    statement runs. A notice committed after that statement stays unread.
+    The unread total is always counted from the database.
+    """
     with connect() as connection, connection.cursor() as cursor:
         if notification_id is not None:
             cursor.execute(

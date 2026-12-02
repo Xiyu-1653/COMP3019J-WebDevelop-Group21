@@ -238,7 +238,11 @@ def create_review(user_id, title_id, rating, comment):
 
 
 def update_review(user_id, review_id, rating, comment):
-    """Update a review only when both the id and the owner match."""
+    """Update a review only when both the id and the owner match.
+
+    Concurrent edits use last-write-wins. Rating and comment are written in
+    one statement, so a saved review never mixes fields from two requests.
+    """
     rating_value = _clean_rating(rating)
     comment_value = _clean_comment(comment)
 
