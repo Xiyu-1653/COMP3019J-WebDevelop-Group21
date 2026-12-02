@@ -15,6 +15,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash
 
+from app.notifications import unread_count
 from common.db import connect
 
 auth_bp = Blueprint("auth", __name__)
@@ -70,14 +71,15 @@ def _configure_sessions(state):
 @auth_bp.app_context_processor
 def inject_current_user():
     if not session.get("user_id"):
-        return {"current_user": None}
+        return {"current_user": None, "unread_notifications": 0}
     return {
         "current_user": {
             "user_id": session.get("user_id"),
             "username": session.get("username"),
             "role": session.get("role"),
             "reader_category": session.get("reader_category"),
-        }
+        },
+        "unread_notifications": unread_count(session["user_id"]),
     }
 
 

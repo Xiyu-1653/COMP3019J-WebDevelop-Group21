@@ -2,6 +2,8 @@
 
 from .queue import get_first_waiting_reservation
 
+REMINDER_MESSAGE = "Your reserved copy must be collected within 24 hours."
+
 
 def process_expired_reservations(cursor):
     """Expire overdue reservations and pass copies along in FIFO order.
@@ -86,3 +88,49 @@ def process_expired_reservations(cursor):
         )
 
     return len(expired)
+
+
+def send_collection_reminders(cursor):
+    """Create a reminder for ready reservations due within 24 hours.
+
+    Returns the number of reminders created. The caller owns the transaction.
+    """
+    cursor.execute(
+        """
+        SELECT reservation_id, reader_id
+        FROM reservation
+        WHERE status = 'ready'
+          AND collect_deadline > NOW()
+          AND collect_deadline <= DATE_ADD(NOW(), INTERVAL 1 DAY)
+        ORDER BY collect_deadline, reservation_id
+        FOR UPDATE
+        """
+    )
+    due_soon = cursor.fetchall()
+
+    created = 0
+    for reservation in due_soon:
+        cursor.execute(
+            """
+            SELECT 1 FROM notification
+            WHERE reservation_id = %s AND message = %s
+            LIMIT 1
+            """,
+            (reservation["reservation_id"], REMINDER_MESSAGE),
+        )
+        if cursor.fetchone() is not None:
+            continue
+        cursor.execute(
+            """
+            INSERT INTO notification (user_id, reservation_id, message)
+            VALUES (%s, %s, %s)
+            """,
+            (
+                reservation["reader_id"],
+                reservation["reservation_id"],
+                REMINDER_MESSAGE,
+            ),
+        )
+        created += 1
+
+    return created

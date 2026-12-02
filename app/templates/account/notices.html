@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Messages · Know Book{% endblock %}
+{% block content %}
+  <div class="reservation-heading">
+    <h1>Messages</h1>
+  </div>
+  <p class="module-label">Reservation notifications and collection reminders.</p>
+
+  {% if error %}
+    <p class="flash">{{ error }}</p>
+  {% endif %}
+
+  {% if messages %}
+    <ul class="notice-list">
+      {% for message in messages %}
+        <li class="notice{% if not message.is_read %} is-unread{% endif %}">
+          <p class="notice-message">{{ message.message }}</p>
+          <p class="notice-meta">
+            {{ message.created_at }}
+            {% if message.title %} · {{ message.title }}{% endif %}
+            {% if message.reservation_status %} · {{ message.reservation_status|capitalize }}{% endif %}
+          </p>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>You have no messages.</p>
+  {% endif %}
+{% endblock %}

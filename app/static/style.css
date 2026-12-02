@@ -115,6 +115,110 @@ body {
   background: #edf4fb;
 }
 
+.user-menu {
+  position: relative;
+}
+
+.user-menu-toggle {
+  position: relative;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.user-menu-toggle:hover {
+  background: #edf4fb;
+}
+
+.user-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 30;
+  min-width: 12rem;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  box-shadow: 0 10px 24px rgba(23, 35, 58, 0.14);
+}
+
+.user-menu-item {
+  position: relative;
+  display: block;
+  padding: 0.45rem 0.65rem 0.45rem 1.15rem;
+  border-radius: 0.45rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.user-menu-item:hover {
+  background: #edf4fb;
+}
+
+.user-menu-panel .logout {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.user-menu-panel .logout button {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  padding: 0.45rem 1.15rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.user-menu-panel .logout button:hover {
+  background: #edf4fb;
+}
+
+.unread-dot {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.unread-dot--user {
+  top: -0.1rem;
+  left: -0.1rem;
+}
+
+.user-menu-item .unread-dot--inbox {
+  top: 0.5rem;
+  left: 0.45rem;
+  display: none;
+}
+
+.user-menu.is-open .user-menu-toggle .unread-dot--user {
+  display: none;
+}
+
+.user-menu.is-open .user-menu-item .unread-dot--inbox {
+  display: block;
+}
+
+.user-menu-toggle:focus-visible,
+.user-menu-item:focus-visible,
+.user-menu-panel .logout button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .nav-link:focus-visible,
 .login-link:focus-visible,
 .brand:focus-visible,
@@ -297,6 +401,35 @@ body {
 
 .expired-reservations .data td {
   color: var(--muted);
+}
+
+.notice-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.notice {
+  padding: 0.85rem 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.notice.is-unread {
+  border-left: 3px solid var(--accent);
+}
+
+.notice-message {
+  margin: 0 0 0.3rem;
+}
+
+.notice-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .flash {

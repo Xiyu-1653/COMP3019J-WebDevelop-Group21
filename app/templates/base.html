@@ -31,10 +31,26 @@
     </nav>
     <div class="site-actions">
       {% if current_user %}
-        <span class="nav-user">{{ current_user.username }}</span>
-        <form class="logout" method="post" action="{{ url_for('auth.logout') }}">
-          <button type="submit">Logout</button>
-        </form>
+        <div class="user-menu" id="user-menu">
+          <button type="button" class="user-menu-toggle" id="user-menu-toggle"
+                  aria-expanded="false" aria-haspopup="true" aria-controls="user-menu-panel">
+            <span class="user-menu-name">{{ current_user.username }}</span>
+            {% if unread_notifications %}
+              <span class="unread-dot unread-dot--user" aria-hidden="true"></span>
+            {% endif %}
+          </button>
+          <div class="user-menu-panel" id="user-menu-panel" hidden>
+            <a class="user-menu-item" href="{{ url_for('account.notices') }}">
+              Messages
+              {% if unread_notifications %}
+                <span class="unread-dot unread-dot--inbox" aria-hidden="true"></span>
+              {% endif %}
+            </a>
+            <form class="logout" method="post" action="{{ url_for('auth.logout') }}">
+              <button type="submit">Logout</button>
+            </form>
+          </div>
+        </div>
       {% else %}
         <a class="login-link{% if ep in ('auth.login', 'auth.login_submit') %} is-active{% endif %}" href="{{ url_for('auth.login') }}"{% if ep in ('auth.login', 'auth.login_submit') %} aria-current="page"{% endif %}>Login</a>
       {% endif %}
@@ -54,5 +70,6 @@
     {% block content %}{% endblock %}
   </main>
   <script src="{{ url_for('static', filename='submit-guard.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='user-menu.js') }}" defer></script>
 </body>
 </html>

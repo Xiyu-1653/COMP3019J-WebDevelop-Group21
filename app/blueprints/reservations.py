@@ -41,6 +41,7 @@ def my_reservations():
     try:
         with reservations["connect"]() as connection, connection.cursor() as cursor:
             reservations["expiration"].process_expired_reservations(cursor)
+            reservations["expiration"].send_collection_reminders(cursor)
             reservation_rows = reservations["queue"].get_reader_reservations(
                 cursor, session["user_id"]
             )

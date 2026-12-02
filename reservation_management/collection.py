@@ -1,7 +1,7 @@
 """Handle a reader collecting or cancelling a reservation."""
 
 from .allocation import allocate_available_copy
-from .expiration import process_expired_reservations
+from .expiration import process_expired_reservations, send_collection_reminders
 
 
 class ReservationError(Exception):
@@ -14,6 +14,7 @@ def collect_reservation(cursor, reservation_id, librarian_id, loan_days):
     Overdue reservations are expired first. The caller owns the transaction.
     """
     process_expired_reservations(cursor)
+    send_collection_reminders(cursor)
 
     cursor.execute(
         """

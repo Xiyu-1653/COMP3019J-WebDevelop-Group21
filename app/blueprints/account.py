@@ -3,6 +3,7 @@
 from flask import Blueprint, abort, flash, redirect, render_template, session, url_for
 
 from app.blueprints.auth import login_required, role_required
+from app.notifications import INBOX_LIMIT, load_inbox
 from common.db import connect
 
 try:
@@ -215,11 +216,17 @@ def fees():
 @account_bp.get("/my/notices")
 @login_required
 def notices():
+    error = None
+    messages = []
+    try:
+        messages = load_inbox(session["user_id"])
+    except Exception as exc:
+        error = str(exc)
     return render_template(
-        "placeholder.html",
-        heading="Notices",
-        module="User & Account Management",
-        detail="Optional collection notices go here.",
+        "account/notices.html",
+        messages=messages,
+        error=error,
+        limit=INBOX_LIMIT,
     )
 
 

@@ -136,6 +136,28 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(service.cancel_reservation.call_count,2)
         connection.commit.assert_called_once()
 
+    def test_user_menu_shows_messages_and_unread_indicator(self):
+        self.login_session()
+        with patch('app.blueprints.auth.unread_count',return_value=2):
+            response=self.client.get('/my/loans')
+        self.assertEqual(response.status_code,200)
+        for text in [b'user-menu-toggle',b'Messages',b'unread-dot--user',b'unread-dot--inbox']:
+            self.assertIn(text,response.data)
+        self.assertIn(b'action="/logout"',response.data)
+
+    def test_reader_can_open_message_inbox(self):
+        self.login_session()
+        rows=[{'notification_id':1,
+               'message':'Your reserved copy is ready for collection.',
+               'created_at':'2026-12-02 10:00:00','is_read':0,
+               'reservation_status':'ready','title':'Introduction to Algorithms'}]
+        with patch('app.blueprints.account.load_inbox',return_value=rows) as inbox:
+            response=self.client.get('/my/notices')
+        self.assertEqual(response.status_code,200)
+        self.assertIn(b'Your reserved copy is ready for collection.',response.data)
+        self.assertIn(b'Introduction to Algorithms',response.data)
+        inbox.assert_called_once_with(2)
+
     def test_expired_reservations_are_collected_in_separate_module(self):
         self.login_session()
         rows=[
