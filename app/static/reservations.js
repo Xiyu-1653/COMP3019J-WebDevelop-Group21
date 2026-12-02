@@ -1,4 +1,4 @@
-// Toggle edit mode and cancel selected reservations on My reservations.
+// Toggle management mode and cancel selected reservations on My reservations.
 (function () {
   'use strict';
 
@@ -33,7 +33,7 @@
     toggle.addEventListener('click', function () {
       var editing = list.classList.toggle('is-editing');
       toggle.setAttribute('aria-pressed', String(editing));
-      toggle.textContent = editing ? 'Done' : '✎ Edit';
+      toggle.textContent = editing ? 'Done' : 'Management';
       if (!editing) {
         checkboxes.forEach(function (box) {
           box.checked = false;

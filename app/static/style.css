@@ -280,6 +280,25 @@ body {
   outline-offset: 2px;
 }
 
+.expired-reservations {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.expired-reservations h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.25rem;
+}
+
+.expired-reservations .module-label {
+  margin: 0 0 0.75rem;
+}
+
+.expired-reservations .data td {
+  color: var(--muted);
+}
+
 .flash {
   list-style: none;
   padding: 0.75rem 1rem;

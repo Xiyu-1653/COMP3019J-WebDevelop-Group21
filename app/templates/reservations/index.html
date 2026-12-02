@@ -5,7 +5,7 @@
     <h1>My reservations</h1>
     {% if has_active %}
       <button type="button" class="icon-button" id="reservation-edit-toggle"
-              aria-pressed="false" title="Edit reservations">✎ Edit</button>
+              aria-pressed="false" title="Manage reservations">Management</button>
     {% endif %}
   </div>
   <p class="module-label">Reservation &amp; Inventory Management</p>
@@ -50,7 +50,7 @@
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="5">You have no reservations yet.</td></tr>
+            <tr><td colspan="5">You have no active reservations.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -60,6 +60,33 @@
       </div>
     </div>
   </form>
+
+  {% if expired_rows %}
+    <section class="expired-reservations" aria-labelledby="expired-reservations-heading">
+      <h2 id="expired-reservations-heading">Expired reservations</h2>
+      <p class="module-label">
+        Reservations that passed their collection deadline are collected here.
+      </p>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Book</th>
+            <th>Reserved at</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in expired_rows %}
+            <tr>
+              <td>{{ row.title }}<br>{{ row.author }}</td>
+              <td>{{ row.reserved_at }}</td>
+              <td>{{ row.status|capitalize }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
 
   <script src="{{ url_for('static', filename='reservations.js') }}" defer></script>
 {% endblock %}

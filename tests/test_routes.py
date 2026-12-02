@@ -136,6 +136,29 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(service.cancel_reservation.call_count,2)
         connection.commit.assert_called_once()
 
+    def test_expired_reservations_are_collected_in_separate_module(self):
+        self.login_session()
+        rows=[
+            {'reservation_id':1,'title_id':2,'title':'Active Book','author':'A',
+             'status':'waiting','reserved_at':'2026-12-01','collect_deadline':None,'queue_position':1},
+            {'reservation_id':2,'title_id':3,'title':'Expired Book','author':'B',
+             'status':'expired','reserved_at':'2026-11-01','collect_deadline':None,'queue_position':None},
+        ]
+        connection=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=MagicMock()
+        queue_service=MagicMock(); queue_service.get_reader_reservations.return_value=rows
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'expiration':MagicMock(),'queue':queue_service}):
+            response=self.client.get('/my/reservations')
+        self.assertEqual(response.status_code,200)
+        body=response.data.decode()
+        main_part,expired_part=body.split('Expired reservations',1)
+        self.assertIn('Active Book',main_part)
+        self.assertNotIn('Expired Book',main_part)
+        self.assertIn('Expired Book',expired_part)
+
 
 class CatalogueRouteTests(unittest.TestCase):
     def setUp(self):
