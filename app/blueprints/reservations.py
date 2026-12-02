@@ -175,25 +175,24 @@ def cancel(reservation_id):
 @reservations_bp.post("/desk/collect")
 @librarian_required
 def collect():
-    reservations = load_reservations()
-    if reservations is None:
-        flash("Collecting a reserved copy is not implemented yet.")
-        return redirect(url_for("desk.index"))
+    from app.security import csrf_is_valid, reject_csrf
+    from borrow_return.collection import collect as collect_copy
+    from borrow_return.service import DeskError
 
+    if not csrf_is_valid():
+        return reject_csrf()
     reservation_id = request.form.get("reservation_id", type=int)
-    librarian_id = request.form.get("librarian_id", type=int)
-    loan_days = request.form.get("loan_days", type=int)
-    if not reservation_id or not librarian_id or not loan_days:
-        flash("Collection needs reservation_id, librarian_id and loan_days.")
-        return redirect(url_for("desk.index"))
+    if reservation_id is None or reservation_id <= 0:
+        flash("Please select a valid reservation.")
+        return redirect(url_for("reservations.reservation_history"))
     try:
-        with reservations["connect"]() as connection, connection.cursor() as cursor:
-            reservations["collection"].collect_reservation(
-                cursor, reservation_id, librarian_id, loan_days
-            )
-            connection.commit()
-    except Exception as exc:
+        collect_copy(reservation_id, session["user_id"])
+    except DeskError as exc:
         flash(str(exc))
-        return redirect(url_for("desk.index"))
-    flash("Reserved copy collected.")
-    return redirect(url_for("desk.index"))
+    except Exception:
+        from flask import current_app
+        current_app.logger.exception("Reservation checkout failed")
+        flash("Could not confirm collection. Refresh the reservation list before retrying.")
+    else:
+        flash("Reserved copy collected.")
+    return redirect(url_for("reservations.reservation_history"))

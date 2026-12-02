@@ -8,7 +8,7 @@
   </form>
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
   <table class="data">
-    <thead><tr><th>Reader</th><th>Book</th><th>Barcode</th><th>Due</th><th>Returned</th><th>Amount</th><th>Fee status</th></tr></thead>
+    <thead><tr><th>Reader</th><th>Book</th><th>Barcode</th><th>Due</th><th>Returned</th><th>Amount</th><th>Fee status</th><th>Offline payment</th></tr></thead>
     <tbody>
       {% for loan in loans %}
         <tr>
@@ -19,9 +19,15 @@
           <td>{{ loan.returned_at or "On loan" }}</td>
           <td>{{ loan.amount if loan.amount is not none else "—" }}</td>
           <td>{{ loan.fee_status | capitalize if loan.fee_status else "Not generated" }}</td>
+          <td>{% if loan.fee_status == 'unpaid' and loan.fee_id %}
+            <form method="post" action="{{ url_for('account.pay_fee', fee_id=loan.fee_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+              <button type="submit">Confirm offline payment</button>
+            </form>
+          {% else %}—{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7">No overdue loans.</td></tr>
+        <tr><td colspan="8">No overdue loans.</td></tr>
       {% endfor %}
     </tbody>
   </table>
