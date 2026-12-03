@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "reviews/_fields.html" import review_fields %}
+{% block title %}{% if data %}Reviews · {{ data.title.title }}{% else %}Reviews{% endif %} · Know Book{% endblock %}
+{% block content %}
+  {% if data is none %}
+    <h1>Reviews</h1>
+    <p class="flash" role="alert">Reviews are temporarily unavailable. Please try again later.</p>
+    <p><a href="{{ url_for('catalogue.index') }}">Back to catalogue</a></p>
+  {% else %}
+    <p><a href="{{ url_for('catalogue.title_detail', title_id=data.title.title_id) }}">← {{ data.title.title }}</a></p>
+    <div class="library-heading">
+      <div>
+        <p class="eyebrow">Reader reviews</p>
+        <h1>{{ data.title.title }}</h1>
+        <p class="module-label">{{ data.title.author }}</p>
+      </div>
+    </div>
+    <p data-review-summary>
+      {{ data.review_count }} {{ 'review' if data.review_count == 1 else 'reviews' }}
+      {% if data.average_rating is not none %} · Average {{ data.average_rating }} out of 5{% endif %}
+    </p>
+    <p class="hint" data-review-page-status role="status" aria-live="polite"></p>
+    {% if form_error %}
+      <p class="flash" role="alert">{{ form_error }}</p>
+    {% endif %}
+    {% if data.can_write %}
+      <form class="library-panel account-form" method="post" id="write-review"
+            action="{{ url_for('reviews.create_review', title_id=data.title.title_id) }}" data-review-create>
+        <h2>Write a review</h2>
+        <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+        <input type="hidden" name="return_to" value="title">
+        {{ review_fields(draft_rating|default('', true), draft_comment|default('', true)) }}
+        <p class="hint">Comments are optional and can be up to 1000 characters. You can submit this form without JavaScript.</p>
+        <p class="hint" data-review-status role="status" aria-live="polite"></p>
+        <button type="submit">Publish review</button>
+      </form>
+    {% elif current_user.role == 'reader' %}
+      <p class="hint">You have already reviewed this book. Edit your review below.</p>
+    {% endif %}
+    <div class="review-list" data-review-list data-return-to="title"
+         data-edit-url="{{ url_for('reviews.edit_review', review_id=0) }}"
+         data-delete-url="{{ url_for('reviews.delete_review', review_id=0) }}">
+      <p data-review-empty {% if data.reviews %}hidden{% endif %}>No reviews yet.</p>
+      {% for review in data.reviews %}
+        <article class="library-panel review-card" data-review-card data-review-id="{{ review.review_id }}">
+          <h2>{{ review.username }}</h2>
+          <p data-review-rating>{{ review.rating }} out of 5</p>
+          <p data-review-comment>{{ review.comment or 'No written comment.' }}</p>
+          <p class="review-meta">Posted <span data-review-created>{{ review.created_at }}</span></p>
+          <p class="review-meta">Updated <span data-review-updated>{{ review.updated_at }}</span></p>
+          {% if current_user.role == 'reader' and review.mine %}
+            <form class="account-form" method="post" data-review-edit
+                  action="{{ url_for('reviews.edit_review', review_id=review.review_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+              <input type="hidden" name="return_to" value="title">
+              {{ review_fields(review.rating, review.comment) }}
+              <p class="hint" data-review-status role="status" aria-live="polite"></p>
+              <button type="submit">Save changes</button>
+            </form>
+            <form method="post" data-review-delete
+                  action="{{ url_for('reviews.delete_review', review_id=review.review_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+              <input type="hidden" name="return_to" value="title">
+              <button type="submit" class="danger-button">Delete review</button>
+            </form>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='reviews.js') }}" defer></script>{% endblock %}

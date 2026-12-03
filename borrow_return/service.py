@@ -143,7 +143,7 @@ def borrow(reader_id, barcode, librarian_id):
         connection.commit()
 
 
-def return_copy(barcode, reader_id=None):
+def return_copy(barcode, reader_id=None, loan_id=None):
     """Close the item's loan and update its status in one transaction."""
     with connect() as connection, connection.cursor() as cursor:
         copy = _lock_copy(cursor, barcode)
@@ -155,13 +155,21 @@ def return_copy(barcode, reader_id=None):
             loan = cursor.fetchone()
             if loan is None or loan["reader_id"] != reader_id:
                 raise DeskError("You can only return your own active loans.")
+        if loan_id is not None:
+            cursor.execute(
+                "SELECT loan_id FROM loan WHERE copy_id = %s "
+                "AND returned_at IS NULL FOR UPDATE", (copy["copy_id"],)
+            )
+            active_loan = cursor.fetchone()
+            if active_loan is None or active_loan["loan_id"] != loan_id:
+                raise DeskError("This loan has already been returned. Refresh the records.")
         reservation_id = _close_loan(cursor, copy)
         generate_overdue_fees(cursor, copy["copy_id"])
         connection.commit()
     return reservation_id
 
 
-def _issue_loan(cursor, reader_id, librarian_id, copy):
+def _issue_loan(cursor, reader_id, librarian_id, copy, required_status="available"):
     cursor.execute(
         "SELECT reader_category FROM user "
         "WHERE user_id = %s AND role = 'reader' FOR UPDATE",
@@ -170,7 +178,7 @@ def _issue_loan(cursor, reader_id, librarian_id, copy):
     reader = cursor.fetchone()
     if reader is None:
         raise DeskError("Please select a valid reader.")
-    if copy["status"] != "available":
+    if copy["status"] != required_status:
         raise DeskError("This item is currently unavailable for checkout.")
 
     cursor.execute(
@@ -207,10 +215,12 @@ def _issue_loan(cursor, reader_id, librarian_id, copy):
         """,
         (reader_id, copy["copy_id"], librarian_id, days),
     )
+    loan_id = cursor.lastrowid
     cursor.execute(
         "UPDATE copy SET status = 'borrowed' WHERE copy_id = %s",
         (copy["copy_id"],),
     )
+    return loan_id
 
 
 def _close_loan(cursor, copy):
@@ -234,12 +244,17 @@ def _close_loan(cursor, copy):
     return allocate_available_copy(cursor, copy["copy_id"])
 
 
-def self_borrow(reader_id, barcode):
-    """Issue to the authenticated reader; NULL librarian means self-service."""
+def self_borrow(reader_id, barcode, title_id=None):
+    """Issue to the signed-in reader; optionally verify the source title page."""
     with connect() as connection, connection.cursor() as cursor:
         copy = _lock_copy(cursor, barcode)
-        _issue_loan(cursor, reader_id, None, copy)
+        if title_id is not None and copy["title_id"] != title_id:
+            raise DeskError("This copy does not belong to the selected title.")
+        loan_id = _issue_loan(cursor, reader_id, None, copy)
+        cursor.execute("SELECT due_at FROM loan WHERE loan_id = %s", (loan_id,))
+        loan = cursor.fetchone()
         connection.commit()
+        return loan["due_at"]
 
 
 def reader_desk_context(reader_id, query=""):

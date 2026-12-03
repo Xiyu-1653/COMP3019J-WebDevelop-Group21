@@ -1,0 +1,6 @@
+{# Shared checkout button embedded in each physical-copy row. #}
+<form class="inline-form" method="post" action="{{ url_for('desk.borrow_from_title', title_id=title.title_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+  <input type="hidden" name="barcode" value="{{ c.barcode }}">
+  <button type="submit" {% if c.status != 'available' %}disabled{% endif %}>Borrow</button>
+</form>

@@ -58,15 +58,13 @@ class ReservationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'configuration'): allocation.allocate_available_copy(c,4)
 
     def test_collect_ready_reservation(self):
-        c=MagicMock(); c.fetchone.return_value={'reader_id':2,'allocated_copy_id':4}; c.lastrowid=42
-        with patch.object(collection,'process_expired_reservations') as expire:
-            self.assertEqual(collection.collect_reservation(c,7,1,14),42)
-            expire.assert_called_once_with(c)
-        insert=[x for x in c.execute.call_args_list if 'INSERT INTO loan' in x.args[0]][0]
-        self.assertEqual(insert.args[1],(2,4,1,14))
-        sql=' '.join(x.args[0] for x in c.execute.call_args_list)
-        self.assertIn("status = 'fulfilled'",sql); self.assertIn('allocated_copy_id = NULL',sql)
-        self.assertIn("status = 'borrowed'",sql)
+        cursor = MagicMock()
+        with patch.object(collection, 'process_expired_reservations') as expire, patch(
+            'borrow_return.collection.collect_with_cursor', return_value=42
+        ) as checkout:
+            self.assertEqual(collection.collect_reservation(cursor, 7, 1, 999), 42)
+        expire.assert_called_once_with(cursor)
+        checkout.assert_called_once_with(cursor, 7, 1)
 
     def test_collect_nonready_reservation_rejected(self):
         c=MagicMock(); c.fetchone.return_value=None

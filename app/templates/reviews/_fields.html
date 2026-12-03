@@ -1,0 +1,16 @@
+{% macro review_fields(selected_rating, selected_comment) -%}
+<fieldset class="rating-choices">
+  <legend>Rating, from 1 to 5</legend>
+  {% for star in range(1, 6) %}
+    <label>
+      <input type="radio" name="rating" value="{{ star }}" required
+             {% if selected_rating|string == star|string %}checked{% endif %}>
+      {{ star }}
+    </label>
+  {% endfor %}
+</fieldset>
+<label>
+  Comment
+  <textarea name="comment" maxlength="1000" rows="4">{{ selected_comment or '' }}</textarea>
+</label>
+{%- endmacro %}

@@ -115,3 +115,62 @@ Remove-Item Env:RUN_CIRCULATION_DB_TESTS
 This test creates two temporary readers and one title/copy, races their checkouts,
 checks that exactly one succeeds, checks return ownership, and deletes its fixture
 rows in cleanup. Run against a development database.
+
+## Checkout integration and offline fee settlement
+
+`borrow_return/collection.py` provides reservation checkout using the ordinary
+borrowing eligibility checks: category periods, distinct-title limits, overdue
+loans and unpaid fees. It accepts an existing ready reservation and verifies its
+collection deadline and reserved copy. The reservation module's existing service
+entry point delegates checkout here; cancellation and expiration stay unchanged.
+The legacy loan_days argument is accepted but ignored. The signed-in librarian
+and the reader category determine the checkout identity and period.
+
+Reservation creation, queue management and reservation pages remain owned by the
+reservation module. No new reservation buttons or creation service are included.
+The existing /desk/collect endpoint now requires CSRF and uses session identity;
+the reservation owner can connect a confirmation form to it using reservation_id
+and csrf_token. Neither librarian_id nor loan_days should be submitted.
+
+Overdue and fees offers Confirm offline payment for unpaid overdue fees. This
+records payment already received outside the website; it is not online payment.
+Existing amounts and records are retained. Repeated confirmation is harmless and
+cancelled fees cannot be paid. Paying does not remove a separate overdue-loan block.
+
+No dependency installation or database migration is needed.
+
+```powershell
+python -m unittest tests.test_circulation_actions tests.test_borrow_return tests.test_reservations tests.test_routes tests.test_account -v
+$env:RUN_CIRCULATION_DB_TESTS = '1'
+python -m unittest tests.test_circulation_workflow tests.test_circulation_concurrency -v
+Remove-Item Env:RUN_CIRCULATION_DB_TESTS
+```
+
+The workflow integration test prepares an existing ready reservation as a fixture,
+checks failed checkout preserves it, records payment, and checks category-based
+collection and return. Fixture rows are deleted in finally. Use a development DB.
+
+## Librarian desk: all loan records
+
+The librarian /desk landing page now lists all readers' loans, newest first,
+with reader username/ID, book title, barcode, borrowed/due/returned dates and status.
+The schema currently has username rather than a separate student full-name field;
+the desk displays that existing account identity and supports all reader categories.
+An open loan displays Not returned. Status is Returned for closed loans, Overdue
+for open past-due loans, otherwise Borrowed. Records have 20-row pagination and
+reader, book/barcode and status filters.
+
+The collapsed assisted-checkout form accepts an exact username or numeric reader
+ID plus barcode. Exact username takes precedence if an account name is numeric.
+It invokes the same borrowing service and category limits as the previous desk.
+The Return for reader action binds a loan_id and rechecks it under the copy lock,
+so a stale action cannot close a subsequent loan of the same copy. Return still
+uses the existing overdue-fee and reservation-allocation transaction.
+Both new admin actions require librarian access and CSRF tokens. Changes appear
+in the existing reader loan views on their next request; no separate data copy or
+push notification is required. Reader Desk and title-page checkout stay available.
+No database migration or new dependency is required.
+
+Test the desk with `python -m unittest tests.test_admin_desk -v`.
+The opt-in workflow integration test also checks an assisted loan in the reader's
+active list, then an assisted return in the reader's history and administrator list.

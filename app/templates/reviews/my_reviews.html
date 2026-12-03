@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "reviews/_fields.html" import review_fields %}
+{% block title %}My reviews · Know Book{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
+  <div class="library-heading">
+    <div>
+      <p class="eyebrow">Your library account</p>
+      <h1>My reviews</h1>
+      <p class="module-label">Reviews you have written. You can edit or delete your own.</p>
+    </div>
+  </div>
+  <p class="hint" data-review-page-status role="status" aria-live="polite"></p>
+  {% if reviews is none %}
+    <p class="flash" role="alert">Your reviews are temporarily unavailable. Please try again later.</p>
+  {% else %}
+    <div class="review-list" data-review-list>
+      <p data-review-empty {% if reviews %}hidden{% endif %}>
+        You have not reviewed any books yet.
+        <a href="{{ url_for('catalogue.index') }}">Find a book</a>
+      </p>
+      {% for review in reviews %}
+        <article class="library-panel review-card" data-review-card data-review-id="{{ review.review_id }}">
+          <h2><a href="{{ url_for('catalogue.title_detail', title_id=review.title_id) }}">{{ review.title }}</a></h2>
+          <p data-review-rating>{{ review.rating }} out of 5</p>
+          <p data-review-comment>{{ review.comment or 'No written comment.' }}</p>
+          <p class="review-meta">Posted <span data-review-created>{{ review.created_at }}</span></p>
+          <p class="review-meta">Updated <span data-review-updated>{{ review.updated_at }}</span></p>
+          <form class="account-form" method="post" data-review-edit
+                action="{{ url_for('reviews.edit_review', review_id=review.review_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+            <input type="hidden" name="return_to" value="mine">
+            {{ review_fields(review.rating, review.comment) }}
+            <p class="hint" data-review-status role="status" aria-live="polite"></p>
+            <button type="submit">Save changes</button>
+          </form>
+          <div class="review-actions">
+            <form method="post" data-review-delete
+                  action="{{ url_for('reviews.delete_review', review_id=review.review_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+              <input type="hidden" name="return_to" value="mine">
+              <button type="submit" class="danger-button">Delete review</button>
+            </form>
+            <a href="{{ url_for('reviews.title_reviews', title_id=review.title_id) }}">View book reviews</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='reviews.js') }}" defer></script>{% endblock %}

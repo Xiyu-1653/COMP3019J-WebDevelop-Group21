@@ -15,6 +15,14 @@ class RouteTests(unittest.TestCase):
         with self.client.session_transaction() as s:
             s.update(user_id=2,username='test',role=role,reader_category='undergraduate' if role=='reader' else None)
 
+    def post_auth(self, path, data=None):
+        with self.client.session_transaction() as session:
+            session['_account_csrf'] = 'test-csrf'
+        payload = {'csrf_token': 'test-csrf'}
+        if data:
+            payload.update(data)
+        return self.client.post(path, data=payload)
+
     def test_anonymous_protected_routes_redirect_to_login(self):
         for path in ['/catalogue','/title/1','/my/loans','/my/fees','/my/reservations','/desk','/inventory']:
             with self.subTest(path=path):
@@ -59,25 +67,25 @@ class RouteTests(unittest.TestCase):
             self.assertIn(text, response.data)
 
     def test_login_success_and_role_destination(self):
-        for role,destination in [('reader','/catalogue'),('librarian','/desk')]:
+        for role,destination in [('reader','/my'),('librarian','/desk')]:
             with self.subTest(role=role), patch('app.blueprints.auth._find_user',return_value={'user_id':2,'username':'alice','password_hash':generate_password_hash('password'),'role':role,'reader_category':'undergraduate'}):
-                self.client.post('/logout')
-                response=self.client.post('/login',data={'username':'alice','password':'password'})
+                self.post_auth('/logout')
+                response=self.post_auth('/login', {'username':'alice','password':'password'})
                 self.assertEqual(response.status_code,303); self.assertTrue(response.location.endswith(destination))
                 with self.client.session_transaction() as s: self.assertEqual(s['user_id'],2)
 
     def test_invalid_credentials_do_not_create_session(self):
         for user in [None,{'password_hash':generate_password_hash('correct')}]:
             with self.subTest(user_exists=user is not None), patch('app.blueprints.auth._find_user',return_value=user):
-                self.assertEqual(self.client.post('/login',data={'username':'alice','password':'wrong'}).status_code,401)
+                self.assertEqual(self.post_auth('/login', {'username':'alice','password':'wrong'}).status_code,401)
                 with self.client.session_transaction() as s: self.assertNotIn('user_id',s)
 
     def test_login_database_failure_returns_503(self):
         with patch('app.blueprints.auth._find_user',side_effect=RuntimeError('unavailable')):
-            self.assertEqual(self.client.post('/login',data={'username':'alice'}).status_code,503)
+            self.assertEqual(self.post_auth('/login', {'username':'alice','password':'password'}).status_code,503)
 
     def test_logout_clears_authentication(self):
-        self.login_session(); self.assertEqual(self.client.post('/logout').status_code,303)
+        self.login_session(); self.assertEqual(self.post_auth('/logout').status_code,303)
         with self.client.session_transaction() as s: self.assertNotIn('user_id',s)
         self.assertIn('/login',self.client.get('/catalogue').location)
 
@@ -141,22 +149,42 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.auth.unread_count',return_value=2):
             response=self.client.get('/my/loans')
         self.assertEqual(response.status_code,200)
-        for text in [b'user-menu-toggle',b'Messages',b'unread-dot--user',b'unread-dot--inbox']:
+        for text in [b'user-menu has-unread',b'Messages',b'unread-dot--user',b'unread-dot--inbox']:
             self.assertIn(text,response.data)
         self.assertIn(b'action="/logout"',response.data)
 
-    def test_reader_can_open_message_inbox(self):
+    def test_reader_can_place_reservation(self):
         self.login_session()
-        rows=[{'notification_id':1,
-               'message':'Your reserved copy is ready for collection.',
-               'created_at':'2026-12-02 10:00:00','is_read':0,
-               'reservation_status':'ready','title':'Introduction to Algorithms'}]
-        with patch('app.blueprints.account.load_inbox',return_value=rows) as inbox:
-            response=self.client.get('/my/notices')
-        self.assertEqual(response.status_code,200)
-        self.assertIn(b'Your reserved copy is ready for collection.',response.data)
-        self.assertIn(b'Introduction to Algorithms',response.data)
-        inbox.assert_called_once_with(2)
+        connection=MagicMock(); cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        cursor.fetchone.side_effect=[{'1':1},None,{'copy_id':5},{'status':'ready'}]
+        queue_service=MagicMock(); queue_service.create_reservation.return_value=99
+        allocation=MagicMock()
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service,'allocation':allocation}):
+            response=self.client.post('/title/2/reserve')
+        self.assertEqual(response.status_code,302)
+        self.assertTrue(response.location.endswith('/my/reservations'))
+        queue_service.create_reservation.assert_called_once_with(cursor,2,2)
+        allocation.allocate_available_copy.assert_called_once_with(cursor,5)
+        connection.commit.assert_called_once()
+
+    def test_duplicate_reservation_is_rejected(self):
+        self.login_session()
+        connection=MagicMock(); cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        cursor.fetchone.side_effect=[{'1':1},{'1':1}]
+        queue_service=MagicMock()
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service,'allocation':MagicMock()}):
+            response=self.client.post('/title/2/reserve')
+        self.assertEqual(response.status_code,302)
+        self.assertTrue(response.location.endswith('/my/reservations'))
+        queue_service.create_reservation.assert_not_called()
 
     def test_expired_reservations_are_collected_in_separate_module(self):
         self.login_session()

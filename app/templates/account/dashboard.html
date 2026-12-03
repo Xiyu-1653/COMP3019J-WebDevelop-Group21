@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}My Library · Know Book{% endblock %}
+{% block content %}
+  <div class="library-heading">
+    <div>
+      <p class="eyebrow">Your library account</p>
+      <h1>Welcome, {{ current_user.username }}</h1>
+      <p class="module-label">Keep track of your books and what needs your attention.</p>
+    </div>
+    <a class="primary-link" href="{{ url_for('catalogue.index') }}">Find a book</a>
+  </div>
+  {% if data is none %}
+    <div class="flash" role="alert">Your account summary is temporarily unavailable. Please try again later.</div>
+  {% else %}
+    {% set s = data.summary %}
+    <section class="library-panel account-tasks" aria-labelledby="attention-heading">
+      <h2 id="attention-heading">What needs your attention</h2>
+      <ul class="library-items">
+        {% if s.overdue %}
+          <li class="task-urgent"><strong>{{ s.overdue }} overdue {{ 'book' if s.overdue == 1 else 'books' }}</strong>
+            <span>Please return overdue books promptly.</span><a href="{{ url_for('account.loans') }}">Review overdue loans</a></li>
+        {% endif %}
+        {% if s.ready %}
+          <li><strong>{{ s.ready }} {{ 'book is' if s.ready == 1 else 'books are' }} ready to collect</strong>
+            <a href="#ready-books">Check collection deadlines below</a></li>
+        {% endif %}
+        {% if s.due_soon %}
+          <li><strong>{{ s.due_soon }} {{ 'book is' if s.due_soon == 1 else 'books are' }} due within three days</strong>
+            <span>Return on time or check whether a renewal is available.</span><a href="{{ url_for('account.loans') }}">Review loans and renewal options</a></li>
+        {% endif %}
+        {% if s.unpaid_count %}
+          <li><strong>Outstanding fees: {{ '%.2f'|format(s.unpaid_amount) }}</strong>
+            <span>Please contact the circulation desk to arrange payment.</span><a href="{{ url_for('account.fees') }}">See charges and payment guidance</a></li>
+        {% endif %}
+        {% if not (s.overdue or s.ready or s.due_soon or s.unpaid_count) %}
+          <li>You're all caught up. No urgent account actions right now. <a href="{{ url_for('catalogue.index') }}">Find your next book</a></li>
+        {% endif %}
+      </ul>
+      <a href="{{ url_for('account.notices') }}">Read your library notices</a>
+    </section>
+    <div class="library-summary">
+      <a class="summary-card" href="{{ url_for('account.loans') }}">
+        <span>On loan</span><strong>{{ s.on_loan }}</strong><small>{{ s.due_soon }} due within 3 days · {{ s.overdue }} overdue</small>
+      </a>
+      <a class="summary-card" href="{{ url_for('reservations.my_reservations') }}">
+        <span>Ready to collect</span><strong>{{ s.ready }}</strong><small>{{ s.waiting }} reservations waiting</small>
+      </a>
+      <a class="summary-card" href="{{ url_for('account.fees') }}">
+        <span>Unpaid fees</span><strong>{{ '%.2f'|format(s.unpaid_amount) }}</strong><small>{{ s.unpaid_count }} unpaid charges · View fee history</small>
+      </a>
+    </div>
+    <div class="library-panels">
+      <section class="library-panel">
+        <h2>Your next returns</h2>
+        <p class="hint">Up to five current loans, ordered by due date. View all loans to renew an eligible book.</p>
+        <ul class="library-items">
+          {% for loan in data.loans %}
+            <li>
+              <a href="{{ url_for('catalogue.title_detail', title_id=loan.title_id) }}">{{ loan.title }}</a>
+              <span class="{% if loan.overdue %}status-overdue{% else %}hint{% endif %}">{{ 'Overdue' if loan.overdue else 'Due' }} · {{ loan.due_at }}</span>
+              {% if loan.due_soon %}<strong class="hint">Due within three days</strong>{% endif %}
+              <a href="{{ url_for('account.loans') }}#loan-{{ loan.loan_id }}">{{ 'Review this overdue loan' if loan.overdue else 'View loan and renewal options' }}</a>
+            </li>
+          {% else %}
+            <li>You have no books on loan. Explore the catalogue to find your next read.</li>
+          {% endfor %}
+        </ul>
+        <a href="{{ url_for('account.loans') }}">View all loans and renew →</a>
+      </section>
+      <section class="library-panel" id="ready-books">
+        <h2>Collect before the deadline</h2>
+        <p class="hint">Up to five ready reservations. Check the latest reservation status before collecting.</p>
+        <ul class="library-items">
+          {% for reservation in data.ready %}
+            <li>
+              <a href="{{ url_for('catalogue.title_detail', title_id=reservation.title_id) }}">{{ reservation.title }}</a>
+              <span class="hint">Collect by {{ reservation.collect_deadline }}</span>
+              <a href="{{ url_for('reservations.my_reservations') }}">Check your reservation before collecting</a>
+            </li>
+          {% else %}
+            <li>You have no books ready to collect.</li>
+          {% endfor %}
+        </ul>
+        <a href="{{ url_for('reservations.my_reservations') }}">View all reservations →</a>
+      </section>
+    </div>
+    <p class="hint">Times follow the library database clock. Refresh this page for the latest account status.</p>
+  {% endif %}
+  <nav class="account-links" aria-label="Account shortcuts">
+    <a href="{{ url_for('account.loans') }}">My loans</a>
+    <a href="{{ url_for('reservations.my_reservations') }}">My reservations</a>
+    <a href="{{ url_for('account.fees') }}">Fee history</a>
+    <a href="{{ url_for('account.notices') }}">Notices</a>
+    <a href="{{ url_for('reviews.my_reviews') }}">My reviews</a>
+    <a href="{{ url_for('account.settings') }}">Account settings</a>
+    <a href="{{ url_for('desk.index') }}">Self-service desk</a>
+  </nav>
+{% endblock %}

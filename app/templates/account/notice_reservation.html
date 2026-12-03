@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Reservation update · Know Book{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('account.notices') }}">← Your notices</a></p>
+  {% if notice %}
+    <section class="library-panel">
+      <p class="eyebrow">Current reservation status</p>
+      <h1>{{ notice.title }}</h1>
+      <p>Reservation #{{ notice.reservation_id }}</p>
+      {% include 'account/_reservation_status.html' %}
+      <p class="hint">Original notice: {{ notice.message }}</p>
+      <div class="account-links">
+        <a href="{{ url_for('reservations.my_reservations') }}">Manage my reservations</a>
+        <a href="{{ url_for('catalogue.title_detail', title_id=notice.title_id) }}">Book details</a>
+        {% if notice.current_status == 'fulfilled' %}<a href="{{ url_for('account.loans') }}">My loans</a>{% endif %}
+      </div>
+    </section>
+  {% else %}
+    <p class="flash" role="alert">Reservation details are temporarily unavailable. Please try again later.</p>
+  {% endif %}
+{% endblock %}

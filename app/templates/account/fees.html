@@ -2,14 +2,28 @@
 {% block title %}Fee history · Know Book{% endblock %}
 {% block content %}
   <h1>Fee history</h1>
-  <p class="module-label">User &amp; Account Management</p>
-  <p>This is a record of charges on your loans. Payments are recorded at the circulation desk, not online.</p>
+  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
+  <p>Check which books generated charges and whether they have been settled.</p>
   <p><a href="{{ url_for('account.loans') }}">Back to My loans</a></p>
   {% if error %}
     <p class="flash">Could not load your fees: {{ error }}</p>
   {% endif %}
 
-  <table class="data">
+  {% if not error %}
+  <section class="library-panel">
+    <h2>Amount due: {{ '%.2f'|format(unpaid_amount) }}</h2>
+    <p>{{ unpaid_count }} unpaid {{ 'charge' if unpaid_count == 1 else 'charges' }}.</p>
+    <p>Payments are recorded at the circulation desk. Please bring your library account details and quote the charge reference below. For a charge you believe is incorrect, ask the librarian to review it.</p>
+    <p class="hint">Unpaid fees block borrowing. Paid or cancelled charges stay in your history.</p>
+  </section>
+  <div class="fee-filters" data-fee-filters hidden role="group" aria-label="Filter fee records">
+    <button type="button" data-fee-filter="all" aria-pressed="true">All charges</button>
+    <button type="button" data-fee-filter="unpaid" aria-pressed="false">Unpaid</button>
+    <button type="button" data-fee-filter="paid" aria-pressed="false">Paid</button>
+    <button type="button" data-fee-filter="cancelled" aria-pressed="false">Cancelled</button>
+  </div>
+  <p class="hint" data-fee-status role="status" aria-live="polite"></p>
+  <div class="account-table-wrap"><table class="data">
     <thead>
       <tr>
         <th>Book</th>
@@ -21,18 +35,20 @@
     </thead>
     <tbody>
       {% for fee in fee_rows %}
-        <tr>
+        <tr data-fee-row data-fee-status="{{ fee.status }}">
           <td>
             <a href="{{ url_for('catalogue.title_detail', title_id=fee.title_id) }}">{{ fee.title }}</a>
+            <br><span class="hint">Charge #{{ fee.fee_id }}</span>
           </td>
-          <td>{{ fee.reason | replace("_", " ") | capitalize }}</td>
+          <td>{{ fee.reason | replace("_", " ") | capitalize }}<br><span class="hint">{{ 'Past the loan due date' if fee.reason == 'overdue' else 'Contact the desk for details' }}</span></td>
           <td>{{ fee.amount }}</td>
-          <td>{{ fee.status | capitalize }}</td>
+          <td><span class="fee-state fee-state--{{ fee.status }}">{{ fee.status | capitalize }}</span></td>
           <td>{{ fee.created_at }}</td>
         </tr>
       {% else %}
         <tr><td colspan="5">You have no fees.</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
+  {% endif %}
 {% endblock %}
