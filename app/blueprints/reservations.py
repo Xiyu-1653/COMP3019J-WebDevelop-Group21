@@ -10,7 +10,7 @@ from flask import (
     url_for,
 )
 
-from app.blueprints.auth import librarian_required, login_required
+from app.blueprints.auth import librarian_required, login_required, role_required
 from app.integrations import load_reservations
 
 reservations_bp = Blueprint("reservations", __name__)
@@ -41,6 +41,7 @@ def my_reservations():
     try:
         with reservations["connect"]() as connection, connection.cursor() as cursor:
             reservations["expiration"].process_expired_reservations(cursor)
+            reservations["expiration"].send_collection_reminders(cursor)
             reservation_rows = reservations["queue"].get_reader_reservations(
                 cursor, session["user_id"]
             )
@@ -120,10 +121,68 @@ def reservation_history_old():
 
 
 @reservations_bp.post("/title/<int:title_id>/reserve")
-@login_required
+@role_required("reader")
 def place_hold(title_id):
-    flash("Placing a reservation is not implemented yet.")
-    return redirect(url_for("catalogue.title_detail", title_id=title_id))
+    """Put the signed-in reader at the back of a title's FIFO queue."""
+    reservations = load_reservations()
+    if reservations is None:
+        flash("Placing a reservation is not implemented yet.")
+        return redirect(url_for("catalogue.title_detail", title_id=title_id))
+
+    ready = False
+    try:
+        with reservations["connect"]() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM title WHERE title_id = %s", (title_id,))
+            if cursor.fetchone() is None:
+                flash("That title does not exist.")
+                return redirect(url_for("catalogue.index"))
+
+            cursor.execute(
+                "SELECT 1 FROM reservation "
+                "WHERE reader_id = %s AND title_id = %s "
+                "AND status IN ('waiting', 'ready') LIMIT 1",
+                (session["user_id"], title_id),
+            )
+            if cursor.fetchone() is not None:
+                flash("You already have an open reservation for this title.")
+                return redirect(url_for("reservations.my_reservations"))
+
+            reservation_id = reservations["queue"].create_reservation(
+                cursor, session["user_id"], title_id
+            )
+
+            # A copy is free right now, so hand it out in FIFO order.
+            cursor.execute(
+                "SELECT copy_id FROM copy "
+                "WHERE title_id = %s AND status = 'available' "
+                "ORDER BY copy_id LIMIT 1",
+                (title_id,),
+            )
+            copy = cursor.fetchone()
+            if copy is not None:
+                reservations["allocation"].allocate_available_copy(
+                    cursor, copy["copy_id"]
+                )
+
+            cursor.execute(
+                "SELECT status FROM reservation WHERE reservation_id = %s",
+                (reservation_id,),
+            )
+            row = cursor.fetchone()
+            ready = row is not None and row["status"] == "ready"
+            connection.commit()
+    except Exception as exc:
+        if getattr(exc, "args", (None,))[0] == 1062:
+            flash("You already have an open reservation for this title.")
+        else:
+            flash(str(exc))
+        return redirect(url_for("catalogue.title_detail", title_id=title_id))
+
+    if ready:
+        flash("This copy is ready for collection. Check your messages.")
+    else:
+        flash("Reservation placed. We will notify you when a copy is ready.")
+    return redirect(url_for("reservations.my_reservations"))
 
 
 def _cancel_reservations(reservation_ids):

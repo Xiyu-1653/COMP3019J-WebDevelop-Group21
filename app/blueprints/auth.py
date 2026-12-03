@@ -17,6 +17,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash
 
+from app.account_notices import unread_count
 from app.security import CSRF_MESSAGE, account_csrf_token, csrf_is_valid, reject_csrf
 from common.db import connect
 
@@ -107,14 +108,20 @@ def inject_csrf_token():
 @auth_bp.app_context_processor
 def inject_current_user():
     if not session.get("user_id"):
-        return {"current_user": None}
+        return {"current_user": None, "unread_notifications": 0}
+    try:
+        unread = unread_count(session["user_id"])
+    except Exception:
+        # The account menu must still render when the database is unavailable.
+        unread = 0
     return {
         "current_user": {
             "user_id": session.get("user_id"),
             "username": session.get("username"),
             "role": session.get("role"),
             "reader_category": session.get("reader_category"),
-        }
+        },
+        "unread_notifications": unread,
     }
 
 

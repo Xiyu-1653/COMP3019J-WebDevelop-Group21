@@ -40,14 +40,27 @@
     </nav>
     <div class="site-actions">
       {% if current_user %}
-        <span class="nav-user">{{ current_user.username }}</span>
-        <a class="login-link{% if ep in ('account.settings', 'account.change_password') %} is-active{% endif %}"
-           href="{{ url_for('account.settings') }}"
-           {% if ep in ('account.settings', 'account.change_password') %}aria-current="page"{% endif %}>Settings</a>
-        <form class="logout" method="post" action="{{ url_for('auth.logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
-          <button type="submit">Logout</button>
-        </form>
+        <div class="user-menu{% if unread_notifications %} has-unread{% endif %}"
+             id="user-menu" data-unread-url="{{ url_for('account.notice_count') }}">
+          <button type="button" class="user-menu-toggle" id="user-menu-toggle"
+                  aria-expanded="false" aria-haspopup="true" aria-controls="user-menu-panel">
+            <span class="user-menu-name">{{ current_user.username }}</span>
+            <span class="unread-dot unread-dot--user" aria-hidden="true"></span>
+          </button>
+          <div class="user-menu-panel" id="user-menu-panel" hidden>
+            <a class="user-menu-item" href="{{ url_for('account.notices') }}">
+              Messages
+              <span class="unread-dot unread-dot--inbox" aria-hidden="true"></span>
+            </a>
+            <a class="user-menu-item{% if ep in ('account.settings', 'account.change_password') %} is-active{% endif %}"
+               href="{{ url_for('account.settings') }}"
+               {% if ep in ('account.settings', 'account.change_password') %}aria-current="page"{% endif %}>Settings</a>
+            <form class="logout" method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+              <button type="submit">Logout</button>
+            </form>
+          </div>
+        </div>
       {% else %}
         <a class="login-link{% if ep in ('auth.login', 'auth.login_submit') %} is-active{% endif %}" href="{{ url_for('auth.login') }}"{% if ep in ('auth.login', 'auth.login_submit') %} aria-current="page"{% endif %}>Login</a>
       {% endif %}
@@ -72,5 +85,6 @@
   {% endif %}
   {% block scripts %}{% endblock %}
   <script src="{{ url_for('static', filename='submit-guard.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='user-menu.js') }}" defer></script>
 </body>
 </html>

@@ -24,6 +24,11 @@
 
     {% if current_user and current_user.role == 'reader' %}
       <p><a href="{{ url_for('account.loans') }}">View My loans</a></p>
+      <form class="inline-form reserve-form" method="post"
+            action="{{ url_for('reservations.place_hold', title_id=title.title_id) }}">
+        <button type="submit">Reserve this title</button>
+        <span class="module-label">Join the queue; we will message you when a copy is ready.</span>
+      </form>
     {% endif %}
     <h2>Physical copies</h2>
     <table class="data">

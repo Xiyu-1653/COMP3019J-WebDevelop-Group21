@@ -8,6 +8,19 @@ def _escape_like(value):
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def create_reservation(cursor, reader_id, title_id):
+    """Insert a waiting reservation and return its ID.
+
+    The caller owns the transaction. The unique open-reservation key rejects a
+    second open reservation for the same reader and title.
+    """
+    cursor.execute(
+        "INSERT INTO reservation (reader_id, title_id) VALUES (%s, %s)",
+        (reader_id, title_id),
+    )
+    return cursor.lastrowid
+
+
 def get_waiting_queue(cursor, title_id):
     """Return waiting reservations for a title, oldest first."""
     cursor.execute(

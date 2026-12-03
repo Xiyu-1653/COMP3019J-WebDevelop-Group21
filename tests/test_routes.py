@@ -144,6 +144,48 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(service.cancel_reservation.call_count,2)
         connection.commit.assert_called_once()
 
+    def test_user_menu_shows_messages_and_unread_indicator(self):
+        self.login_session()
+        with patch('app.blueprints.auth.unread_count',return_value=2):
+            response=self.client.get('/my/loans')
+        self.assertEqual(response.status_code,200)
+        for text in [b'user-menu has-unread',b'Messages',b'unread-dot--user',b'unread-dot--inbox']:
+            self.assertIn(text,response.data)
+        self.assertIn(b'action="/logout"',response.data)
+
+    def test_reader_can_place_reservation(self):
+        self.login_session()
+        connection=MagicMock(); cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        cursor.fetchone.side_effect=[{'1':1},None,{'copy_id':5},{'status':'ready'}]
+        queue_service=MagicMock(); queue_service.create_reservation.return_value=99
+        allocation=MagicMock()
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service,'allocation':allocation}):
+            response=self.client.post('/title/2/reserve')
+        self.assertEqual(response.status_code,302)
+        self.assertTrue(response.location.endswith('/my/reservations'))
+        queue_service.create_reservation.assert_called_once_with(cursor,2,2)
+        allocation.allocate_available_copy.assert_called_once_with(cursor,5)
+        connection.commit.assert_called_once()
+
+    def test_duplicate_reservation_is_rejected(self):
+        self.login_session()
+        connection=MagicMock(); cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        cursor.fetchone.side_effect=[{'1':1},{'1':1}]
+        queue_service=MagicMock()
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service,'allocation':MagicMock()}):
+            response=self.client.post('/title/2/reserve')
+        self.assertEqual(response.status_code,302)
+        self.assertTrue(response.location.endswith('/my/reservations'))
+        queue_service.create_reservation.assert_not_called()
+
     def test_expired_reservations_are_collected_in_separate_module(self):
         self.login_session()
         rows=[

@@ -68,7 +68,8 @@ class ReservationTests(unittest.TestCase):
 
     def test_collect_nonready_reservation_rejected(self):
         c=MagicMock(); c.fetchone.return_value=None
-        with patch.object(collection,'process_expired_reservations'):
+        with patch.object(collection,'process_expired_reservations'), \
+             patch.object(collection,'send_collection_reminders'):
             with self.assertRaises(collection.ReservationError): collection.collect_reservation(c,7,1,14)
         self.assertEqual(c.execute.call_count,1)
 
@@ -108,6 +109,24 @@ class ReservationTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(collection.ReservationError,'cancelled'):
             collection.cancel_reservation(c,5,2)
+
+    def test_collection_reminder_created_once_per_reservation(self):
+        c=MagicMock()
+        c.fetchall.return_value=[{'reservation_id':7,'reader_id':2}]
+        c.fetchone.return_value=None
+        self.assertEqual(expiration.send_collection_reminders(c),1)
+        sql=' '.join(x.args[0] for x in c.execute.call_args_list)
+        self.assertIn('collect_deadline <= DATE_ADD(NOW(), INTERVAL 1 DAY)',sql)
+        insert=[x for x in c.execute.call_args_list if 'INSERT INTO notification' in x.args[0]][0]
+        self.assertEqual(insert.args[1],(2,7,expiration.REMINDER_MESSAGE))
+
+    def test_collection_reminder_skips_existing_message(self):
+        c=MagicMock()
+        c.fetchall.return_value=[{'reservation_id':7,'reader_id':2}]
+        c.fetchone.return_value={'exists':1}
+        self.assertEqual(expiration.send_collection_reminders(c),0)
+        sql=' '.join(x.args[0] for x in c.execute.call_args_list)
+        self.assertNotIn('INSERT INTO notification',sql)
 
     def test_expiration_requires_configuration(self):
         c=MagicMock(); c.fetchone.return_value=None

@@ -115,6 +115,111 @@ body {
   background: #edf4fb;
 }
 
+.user-menu {
+  position: relative;
+}
+
+.user-menu-toggle {
+  position: relative;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.user-menu-toggle:hover {
+  background: #edf4fb;
+}
+
+.user-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 30;
+  min-width: 12rem;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  box-shadow: 0 10px 24px rgba(23, 35, 58, 0.14);
+}
+
+.user-menu-item {
+  position: relative;
+  display: block;
+  padding: 0.45rem 0.65rem 0.45rem 1.15rem;
+  border-radius: 0.45rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.user-menu-item:hover,
+.user-menu-item.is-active {
+  background: #edf4fb;
+}
+
+.user-menu-panel .logout {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.user-menu-panel .logout button {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  padding: 0.45rem 1.15rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.user-menu-panel .logout button:hover {
+  background: #edf4fb;
+}
+
+.unread-dot {
+  position: absolute;
+  display: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.unread-dot--user {
+  top: -0.1rem;
+  left: -0.1rem;
+}
+
+.user-menu-item .unread-dot--inbox {
+  top: 0.5rem;
+  left: 0.45rem;
+}
+
+.user-menu.has-unread:not(.is-open) .unread-dot--user {
+  display: block;
+}
+
+.user-menu.has-unread.is-open .user-menu-item .unread-dot--inbox {
+  display: block;
+}
+
+.user-menu-toggle:focus-visible,
+.user-menu-item:focus-visible,
+.user-menu-panel .logout button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .nav-link:focus-visible,
 .login-link:focus-visible,
 .brand:focus-visible,
@@ -299,6 +404,35 @@ body {
   color: var(--muted);
 }
 
+.notice-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.notice {
+  padding: 0.85rem 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.notice.is-unread {
+  border-left: 3px solid var(--accent);
+}
+
+.notice-message {
+  margin: 0 0 0.3rem;
+}
+
+.notice-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .flash {
   list-style: none;
   padding: 0.75rem 1rem;
@@ -362,6 +496,10 @@ body {
 .inline-form input {
   font: inherit;
   padding: 0.2rem 0.35rem;
+}
+
+.reserve-form {
+  margin: 0 0 1.25rem;
 }
 
 .data {
@@ -672,6 +810,50 @@ button:disabled {
 /* Account-only interactions */
 .account-tasks { margin-bottom: 1.5rem; }
 .account-tasks h2 { margin-top: 0; }
+
+/* My Library: main content left, attention sidebar right */
+.library-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.library-main {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.library-main .library-summary,
+.library-main .library-panels {
+  margin-bottom: 0;
+}
+
+.library-main .library-panels {
+  grid-template-columns: 1fr;
+}
+
+.library-sidebar {
+  position: sticky;
+  top: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.library-sidebar .account-tasks {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .library-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .library-sidebar {
+    position: static;
+  }
+}
 .task-urgent strong { color: #9b1c1c; }
 .notice-badge {
   display: inline-flex; align-items: center; justify-content: center;

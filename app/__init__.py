@@ -31,6 +31,13 @@ def create_app():
     app.register_blueprint(desk_bp)
     app.register_blueprint(reservations_bp)
 
+    @app.after_request
+    def prevent_stale_pages(response):
+        """Authenticated pages must not be re-shown with an old red dot."""
+        if response.mimetype == "text/html":
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/")
     def home():
         context = {"modules": loaded_modules()}
