@@ -1,11 +1,9 @@
 """Borrowing services called by the shared circulation desk."""
 
 from common.db import connect
+from borrow_return.transactions import transaction
 from borrow_return.fees import generate_overdue_fees
 from reservation_management.allocation import allocate_available_copy
-
-HISTORY_PAGE_SIZE = 10
-READER_RESULT_LIMIT = 20
 
 LOAN_RULES = {
     "undergraduate": (14, 5),
@@ -13,108 +11,19 @@ LOAN_RULES = {
     "teaching_staff": (60, 10),
 }
 
-COPY_QUERY = """
-    SELECT c.copy_id, c.title_id, c.barcode, c.status, t.title
-    FROM copy AS c JOIN title AS t USING (title_id)
-    WHERE c.barcode = %s
-"""
-
 
 class DeskError(Exception):
     """A business rule prevented the requested operation."""
 
 
-def desk_context(barcode="", reader_query="", page=1):
-    """Find an item by barcode and return its desk page information."""
-    barcode = barcode.strip()
-    reader_query = reader_query.strip()
-    try:
-        page = max(1, int(page))
-    except (ValueError, TypeError):
-        page = 1
-    context = {
-        "barcode": barcode,
-        "copy": None,
-        "readers": [],
-        "loans": [],
-        "error": None,
-        "reader_query": reader_query,
-        "reader_limit_reached": False,
-        "page": page,
-        "total_pages": 1,
-        "total_loans": 0,
-    }
-    if not barcode:
-        return context
-    with connect() as connection, connection.cursor() as cursor:
-        cursor.execute(COPY_QUERY, (barcode,))
-        copy = cursor.fetchone()
-        if copy is None:
-            context["error"] = "No item was found with that barcode."
-            return context
-        readers = []
-        if reader_query:
-            readers = find_readers(cursor, reader_query)
-            context["reader_limit_reached"] = len(readers) > READER_RESULT_LIMIT
-            readers = readers[:READER_RESULT_LIMIT]
-        history_filter = "WHERE l.copy_id = %s"
-        history_parameters = [copy["copy_id"]]
-        if reader_query:
-            reader_filter, reader_parameters = _reader_filter(reader_query)
-            history_filter += " AND " + reader_filter
-            history_parameters.extend(reader_parameters)
-        cursor.execute(
-            "SELECT COUNT(*) AS total "
-            "FROM loan AS l JOIN user AS u ON u.user_id = l.reader_id "
-            + history_filter,
-            tuple(history_parameters),
-        )
-        total_loans = cursor.fetchone()["total"]
-        total_pages = max(1, (total_loans + HISTORY_PAGE_SIZE - 1) // HISTORY_PAGE_SIZE)
-        page = min(page, total_pages)
-        offset = (page - 1) * HISTORY_PAGE_SIZE
-        cursor.execute(
-            """
-            SELECT u.username, l.borrowed_at, l.due_at, l.returned_at
-            FROM loan AS l JOIN user AS u ON u.user_id = l.reader_id
-            """
-            + history_filter
-            + " ORDER BY l.loan_id DESC LIMIT %s OFFSET %s",
-            tuple(history_parameters + [HISTORY_PAGE_SIZE, offset]),
-        )
-        loans = cursor.fetchall()
-    context["copy"] = copy
-    context["readers"] = readers
-    context["loans"] = loans
-    context["page"] = page
-    context["total_pages"] = total_pages
-    context["total_loans"] = total_loans
-    return context
-
-
-def _reader_filter(keyword):
-    """Use the same reader search for checkout and loan history."""
-    prefix = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
-    condition = "(u.username LIKE %s ESCAPE '!'"
-    parameters = [prefix]
-    if keyword.isascii() and keyword.isdigit():
-        condition += " OR u.user_id = %s"
-        parameters.append(keyword)
-    condition += ")"
-    return condition, parameters
-
-
-def find_readers(cursor, keyword):
-    """Find readers by username prefix or exact user ID."""
-    condition, parameters = _reader_filter(keyword)
+def _lock_reader(cursor, reader_id):
+    """Serialize checkouts for one reader before locking any requested copy."""
     cursor.execute(
-        "SELECT u.user_id, u.username, u.reader_category "
-        "FROM user AS u WHERE u.role = 'reader' AND "
-        + condition
-        + " ORDER BY u.username, u.user_id LIMIT %s",
-        tuple(parameters + [READER_RESULT_LIMIT + 1]),
+        "SELECT user_id FROM user WHERE user_id = %s AND role = 'reader' FOR UPDATE",
+        (reader_id,),
     )
-    return cursor.fetchall()
+    if cursor.fetchone() is None:
+        raise DeskError("Please select a valid reader.")
 
 
 def _lock_copy(cursor, barcode):
@@ -130,7 +39,7 @@ def _lock_copy(cursor, barcode):
 
 def borrow(reader_id, barcode, librarian_id):
     """Issue an item and update its status in one transaction."""
-    with connect() as connection, connection.cursor() as cursor:
+    with transaction(connect) as (connection, cursor):
         cursor.execute(
             "SELECT user_id FROM user WHERE user_id = %s AND role = 'librarian'",
             (librarian_id,),
@@ -138,6 +47,7 @@ def borrow(reader_id, barcode, librarian_id):
         librarian = cursor.fetchone()
         if librarian is None:
             raise DeskError("A valid librarian account is required to issue an item.")
+        _lock_reader(cursor, reader_id)
         copy = _lock_copy(cursor, barcode)
         _issue_loan(cursor, reader_id, librarian_id, copy)
         connection.commit()
@@ -145,7 +55,7 @@ def borrow(reader_id, barcode, librarian_id):
 
 def return_copy(barcode, reader_id=None, loan_id=None):
     """Close the item's loan and update its status in one transaction."""
-    with connect() as connection, connection.cursor() as cursor:
+    with transaction(connect) as (connection, cursor):
         copy = _lock_copy(cursor, barcode)
         if reader_id is not None:
             cursor.execute(
@@ -246,7 +156,8 @@ def _close_loan(cursor, copy):
 
 def self_borrow(reader_id, barcode, title_id=None):
     """Issue to the signed-in reader; optionally verify the source title page."""
-    with connect() as connection, connection.cursor() as cursor:
+    with transaction(connect) as (connection, cursor):
+        _lock_reader(cursor, reader_id)
         copy = _lock_copy(cursor, barcode)
         if title_id is not None and copy["title_id"] != title_id:
             raise DeskError("This copy does not belong to the selected title.")
@@ -274,7 +185,7 @@ def reader_desk_context(reader_id, query=""):
             )
             copies = cursor.fetchall()
         cursor.execute(
-            "SELECT c.barcode, t.title, l.borrowed_at, l.due_at "
+            "SELECT l.loan_id, c.barcode, t.title, l.borrowed_at, l.due_at "
             "FROM loan AS l JOIN copy AS c USING (copy_id) "
             "JOIN title AS t USING (title_id) "
             "WHERE l.reader_id = %s AND l.returned_at IS NULL "

@@ -30,30 +30,26 @@ Use the existing project schema and seed data. Running scripts/init_db.py resets
 
 ## Service interface
 
-- desk_context(barcode) returns the copy, readers and loans used by the desk template.
+- reader_desk_context(reader_id, query) loads searchable copies and personal active loans.
+- admin.load_records(...) loads the librarian list with filters and pagination.
 - borrow(reader_id, barcode, librarian_id) validates borrowing eligibility and commits the loan and copy changes together.
-- return_copy(barcode) closes the loan, assigns the item to the first waiting reservation if present, and commits all changes together. It returns the reservation ID, or None when no reader is waiting.
+- return_copy(barcode, reader_id=None, loan_id=None) closes the loan, assigns the item to the first waiting reservation if present, and commits all changes together. It returns the reservation ID, or None when no reader is waiting.
 
 The shared routes in app/blueprints/desk.py call these functions. The desk page uses app/templates/desk/index.html and extends the shared base template.
 
 ## Demonstration
 
-Enter an item barcode, such as KB-0001, to show its details and loan history. The desk passes the logged-in librarian's user ID from the server session to the service. Each new loan records that librarian ID.
-
-1. Choose alice and check out the item. Confirm its status becomes Borrowed and a loan with a 14-day period appears.
-2. Refresh the page and confirm that the record remains.
-3. Return the item. Confirm its status becomes Available and its return time appears.
-4. Choose bob and attempt checkout. Confirm an overdue-loan message appears and no new loan is added.
-
-Alice's original seed loan is due on 15 November 2026. After it becomes overdue, use carol before her seed loan becomes overdue on 19 December 2026, or first resolve Alice's overdue loan. Carol receives a 60-day borrowing period.
-
-The services check copy availability, overdue loans, unpaid fees and distinct-title borrowing limits. Returned items are assigned to the first waiting reader using reservation_management.allocation. The item becomes reserved, the reservation becomes ready, and a collection notification is created. The collection deadline uses collection_window_days from system_config. Items with no waiting reader remain available. Overdue fee generation is described below.
+Readers can borrow from a title's copy table or search on Desk. The administrator
+Desk opens the all-reader loan list immediately. Use its assisted-borrowing button
+with an exact username or reader ID and barcode; use Return for reader on a loan
+row. Both types of return keep reader history and copy availability consistent.
+Readers with overdue loans or unpaid fees must resolve both blocks before borrowing.
 
 ## Reader renewals
 
-Readers open My loans to see their current and past loans. Renewal services and queries are in borrow_return/renewal.py, adapted from the login branch's account implementation. The page template is borrow_return/templates/borrow_return/loans.html.
+Readers open My loans to see their current and past loans. Renewal services and queries are in borrow_return/renewal.py, adapted from the login branch's account implementation. The live page template is app/templates/account/loans.html.
 
-A reader can renew their own open loan once, strictly before the due time, when no reservation is waiting for that title. The server checks these conditions again on submission. It extends the existing due date by the reader category's normal borrowing period: 14, 30 or 60 days. The loan's renewal_count becomes 1.
+A reader can renew their own open loan once, up to and including the due time, when no reservation is waiting for that title. The server checks these conditions again on submission. It extends the existing due date by the reader category's normal borrowing period: 14, 30 or 60 days. The loan's renewal_count becomes 1.
 
 The copy and loan are locked during renewal to serialize competing return and renewal operations. The conditional update also rejects already renewed, returned or expired loans.
 
@@ -65,15 +61,7 @@ Returning an item generates any missing overdue charges for that copy in the sam
 
 The database's unique (loan_id, reason) key prevents duplicate overdue fees. Existing amounts and paid/cancelled statuses are preserved. No schema change is needed for the project's current schema.
 
-Readers see their own records through My loans > Fee history. Fees are generated on late return or the librarian's generation action. Recording payment remains a separate, unfinished feature.
-
-## Desk reader search and history pages
-
-After finding an item, search for a reader using a username prefix or an exact user ID. The page shows at most 20 matches and asks for a more specific search when additional matches exist. Empty searches do not load the reader list. Select the correct reader before checkout.
-
-Each item's loan history is ordered by newest loan first and shows 10 records per page. Previous and Next retain the item barcode and reader search. Invalid page numbers fall back to page 1; requests beyond the last page show the last page.
-
-Reader search also filters the selected item's loan history and its page count. Clear the search or select Show all readers' loan records to view the item's full history. A single matching checkout borrower is displayed directly; multiple matches require choosing the exact borrower.
+Readers see their own records through My loans > Fee history. Fees are generated on late return or the librarian's generation action. Librarians can record offline payment on the Overdue and fees page.
 
 ## Reader self-service desk
 
@@ -174,3 +162,47 @@ No database migration or new dependency is required.
 Test the desk with `python -m unittest tests.test_admin_desk -v`.
 The opt-in workflow integration test also checks an assisted loan in the reader's
 active list, then an assisted return in the reader's history and administrator list.
+
+
+## Reliability and method guide
+
+All Desk POST actions require a session CSRF token. Reader return forms include a
+loan_id as well as a barcode. The route requires a positive loan_id; the service
+checks the owner and current loan under the copy lock. An old form cannot close a
+later loan, even when the same person re-borrows the same copy.
+
+The due-time rule is consistent: a loan is overdue only when due_at < NOW(). At
+the exact deadline it is still on time and may be renewed. A return at that exact
+time receives no overdue fee. Database time is the source of truth.
+
+Methods to explain in a presentation:
+
+- service._lock_reader: serialize simultaneous checkouts for the same reader.
+- service._lock_copy: serialize operations on the same physical copy.
+- service._issue_loan: check borrowing rules, insert a loan and mark its copy borrowed.
+- service.return_copy: verify ownership/loan ID, close a loan, allocate reservations,
+  generate fees and commit these changes together.
+- transactions.transaction: supply a connection/cursor and explicitly roll back any
+  failed write. A lock conflict becomes DatabaseBusyError; other database failures
+  become DatabaseResultUnknownError. Successful operations explicitly commit in
+  their own service, so the commit point stays easy to see.
+- desk._show_write_error: display business/busy/uncertain errors consistently and
+  keep unexpected technical details in server logs.
+
+There are no automatic write retries. After a rolled-back deadlock or lock timeout,
+the user can retry. After a disconnect or uncertain commit, the user must refresh
+loans/records to check whether the action succeeded before submitting again.
+The old barcode-first administrator desk query helpers have been removed.
+
+```powershell
+python -m unittest tests.test_circulation_protection tests.test_routes tests.test_borrow_return tests.test_admin_desk tests.test_title_checkout tests.test_circulation_actions tests.test_account tests.test_reservations -v
+$env:RUN_CIRCULATION_DB_TESTS = '1'
+python -m unittest tests.test_circulation_races tests.test_circulation_workflow tests.test_circulation_concurrency -v
+Remove-Item Env:RUN_CIRCULATION_DB_TESTS
+```
+
+Real-database tests use temporary fixture rows and clean them up. They cover one
+copy contested by two readers, one reader near the borrowing limit, simultaneous
+returns, a stale return after re-borrowing, renewal racing return, rollback after
+fee generation fails, a real lock timeout followed by a successful retry, and the
+exact due-time boundary. These tests are not a large-user load benchmark.

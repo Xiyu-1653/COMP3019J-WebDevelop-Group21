@@ -1,0 +1,156 @@
+"""Opt-in concurrent and rollback tests using disposable MySQL fixtures."""
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from uuid import uuid4
+from unittest.mock import patch
+from common.db import connect
+from borrow_return import service, renewal
+from borrow_return.transactions import DatabaseBusyError
+
+
+@unittest.skipUnless(os.environ.get('RUN_CIRCULATION_DB_TESTS') == '1', 'Opt-in development database tests')
+class CirculationRaceTests(unittest.TestCase):
+    def setUp(self):
+        token = uuid4().hex[:16]
+        self.title_ids = []
+        self.copies = []
+        self.reader_id = None
+        self.addCleanup(self.clean_fixture)
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute("INSERT INTO user (username, password_hash, role, reader_category) VALUES (%s, 'test', 'reader', 'undergraduate')", ('race-' + token,))
+            self.reader_id = cursor.lastrowid
+            for number in range(6):
+                cursor.execute("INSERT INTO title (isbn, title, author, category) VALUES (%s, 'Race fixture', 'Test', 'Test')", (token + str(number),))
+                title_id = cursor.lastrowid
+                self.title_ids.append(title_id)
+                barcode = token + '-' + str(number)
+                cursor.execute('INSERT INTO copy (title_id, barcode) VALUES (%s, %s)', (title_id, barcode))
+                self.copies.append((cursor.lastrowid, barcode))
+            connection.commit()
+
+    def clean_fixture(self):
+        with connect() as connection, connection.cursor() as cursor:
+            if self.reader_id is not None:
+                cursor.execute('DELETE FROM fee WHERE loan_id IN (SELECT loan_id FROM loan WHERE reader_id = %s)', (self.reader_id,))
+                cursor.execute('DELETE FROM loan WHERE reader_id = %s', (self.reader_id,))
+            for title_id in self.title_ids:
+                cursor.execute('DELETE FROM copy WHERE title_id = %s', (title_id,))
+                cursor.execute('DELETE FROM title WHERE title_id = %s', (title_id,))
+            if self.reader_id is not None:
+                cursor.execute('DELETE FROM user WHERE user_id = %s', (self.reader_id,))
+            connection.commit()
+
+    def race(self, first, second):
+        barrier = Barrier(2)
+        def run(action):
+            barrier.wait(timeout=10)
+            try:
+                action()
+                return 'success'
+            except (service.DeskError, renewal.AccountError):
+                return 'rejected'
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return list(pool.map(run, [first, second]))
+
+    def active_loan(self, barcode):
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute('SELECT l.loan_id, l.returned_at, l.renewal_count, c.status FROM loan AS l JOIN copy AS c USING (copy_id) WHERE c.barcode = %s ORDER BY l.loan_id DESC LIMIT 1', (barcode,))
+            return cursor.fetchone()
+
+    def test_same_reader_cannot_exceed_limit_with_simultaneous_checkouts(self):
+        for copy_id, barcode in self.copies[:4]:
+            service.self_borrow(self.reader_id, barcode)
+        def borrow_fifth():
+            service.self_borrow(self.reader_id, self.copies[4][1])
+        def borrow_sixth():
+            service.self_borrow(self.reader_id, self.copies[5][1])
+        self.assertCountEqual(self.race(borrow_fifth, borrow_sixth), ['success', 'rejected'])
+        current, history = renewal.load_reader_loans(self.reader_id)
+        self.assertEqual(len(current), 5)
+
+    def test_duplicate_return_and_stale_return_leave_new_loan_open(self):
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        old_id = self.active_loan(barcode)['loan_id']
+        def return_old():
+            service.return_copy(barcode, reader_id=self.reader_id, loan_id=old_id)
+        self.assertCountEqual(self.race(return_old, return_old), ['success', 'rejected'])
+        service.self_borrow(self.reader_id, barcode)
+        new_id = self.active_loan(barcode)['loan_id']
+        with self.assertRaises(service.DeskError):
+            return_old()
+        saved = self.active_loan(barcode)
+        self.assertEqual(saved['loan_id'], new_id)
+        self.assertIsNone(saved['returned_at'])
+        self.assertEqual(saved['status'], 'borrowed')
+
+    def test_renew_and_return_finish_with_one_closed_loan(self):
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+        def renew():
+            renewal.load_renew_loan(loan_id, self.reader_id, 'undergraduate')
+        def return_book():
+            service.return_copy(barcode, reader_id=self.reader_id, loan_id=loan_id)
+        results = self.race(renew, return_book)
+        saved = self.active_loan(barcode)
+        self.assertIsNotNone(saved['returned_at'])
+        self.assertEqual(saved['status'], 'available')
+        self.assertIn(saved['renewal_count'], (0, 1))
+        self.assertEqual(results.count('success'), 1 + saved['renewal_count'])
+
+    def test_fee_failure_rolls_back_return_and_copy_update(self):
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+        with patch.object(service, 'generate_overdue_fees', side_effect=RuntimeError('test failure')):
+            with self.assertRaises(RuntimeError):
+                service.return_copy(barcode, reader_id=self.reader_id, loan_id=loan_id)
+        saved = self.active_loan(barcode)
+        self.assertIsNone(saved['returned_at'])
+        self.assertEqual(saved['status'], 'borrowed')
+
+    def test_real_lock_timeout_rolls_back_and_can_be_retried(self):
+        copy_id, barcode = self.copies[0]
+        def short_timeout_connection():
+            connection = connect()
+            with connection.cursor() as cursor:
+                cursor.execute('SET SESSION innodb_lock_wait_timeout = 1')
+            return connection
+        with connect() as blocker, blocker.cursor() as cursor:
+            cursor.execute('SELECT copy_id FROM copy WHERE copy_id = %s FOR UPDATE', (copy_id,))
+            with patch.object(service, 'connect', side_effect=short_timeout_connection):
+                with self.assertRaises(DatabaseBusyError):
+                    service.self_borrow(self.reader_id, barcode)
+            blocker.rollback()
+        self.assertIsNone(self.active_loan(barcode))
+        service.self_borrow(self.reader_id, barcode)
+        self.assertIsNotNone(self.active_loan(barcode))
+
+    def test_exact_deadline_allows_borrow_and_renew_and_has_no_late_fee(self):
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+        fixed_time = 1800000000
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute('UPDATE loan SET due_at = FROM_UNIXTIME(%s) WHERE loan_id = %s', (fixed_time, loan_id))
+            connection.commit()
+
+        def fixed_time_connection():
+            connection = connect()
+            with connection.cursor() as cursor:
+                cursor.execute('SET timestamp = %s', (fixed_time,))
+            return connection
+
+        with patch.object(service, 'connect', side_effect=fixed_time_connection), patch.object(renewal, 'connect', side_effect=fixed_time_connection):
+            service.self_borrow(self.reader_id, self.copies[1][1])
+            self.assertEqual(renewal.load_renew_loan(loan_id, self.reader_id, 'undergraduate'), 14)
+            with connect() as connection, connection.cursor() as cursor:
+                cursor.execute('UPDATE loan SET due_at = FROM_UNIXTIME(%s) WHERE loan_id = %s', (fixed_time, loan_id))
+                connection.commit()
+            service.return_copy(barcode, reader_id=self.reader_id, loan_id=loan_id)
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute('SELECT COUNT(*) AS n FROM fee WHERE loan_id = %s', (loan_id,))
+            self.assertEqual(cursor.fetchone()['n'], 0)
