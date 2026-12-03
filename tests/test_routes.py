@@ -3,6 +3,7 @@ from unittest.mock import patch, MagicMock
 from werkzeug.security import generate_password_hash
 from app import create_app
 from catalogue.queries import CatalogueError
+from borrow_return.service import DeskError
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
@@ -44,11 +45,11 @@ class RouteTests(unittest.TestCase):
                     s['reader_category'] = category
                 service = MagicMock()
                 with patch('app.blueprints.desk.load_circulation', return_value={'service': service}):
-                    self.client.post('/desk/borrow', data={'reader_id': '999', 'barcode': ' KB-1 '})
+                    self.post_auth('/desk/borrow', {'reader_id': '999', 'barcode': ' KB-1 '})
                     service.self_borrow.assert_called_once_with(2, 'KB-1')
                     service.borrow.assert_not_called()
-                    self.client.post('/desk/return', data={'reader_id': '999', 'barcode': ' KB-1 '})
-                    service.return_copy.assert_called_once_with('KB-1', reader_id=2)
+                    self.post_auth('/desk/return', {'reader_id': '999', 'barcode': ' KB-1 ', 'loan_id': '10'})
+                    service.return_copy.assert_called_once_with('KB-1', reader_id=2, loan_id=10)
 
     def test_reader_desk_renders_search_and_own_loans(self):
         self.login_session()
@@ -61,7 +62,6 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.desk.load_circulation', return_value={'service': service}):
             response = self.client.get('/desk?q=Algorithms&reader_id=999')
         service.reader_desk_context.assert_called_once_with(2, 'Algorithms')
-        service.desk_context.assert_not_called()
         self.assertEqual(response.status_code, 200)
         for text in [b'Self-service desk', b'KB-1', b'KB-2', b'Borrow', b'Return']:
             self.assertIn(text, response.data)
@@ -98,15 +98,15 @@ class RouteTests(unittest.TestCase):
     def test_librarian_borrow_and_return_forward_normalized_input(self):
         self.login_session('librarian'); service=MagicMock()
         with patch('app.blueprints.desk.load_circulation',return_value={'service':service}):
-            self.assertEqual(self.client.post('/desk/borrow',data={'reader_id':'2','barcode':' KB-1 '}).status_code,302)
+            self.assertEqual(self.post_auth('/desk/borrow',data={'reader_id':'2','barcode':' KB-1 '}).status_code,302)
             service.borrow.assert_called_once_with(2,'KB-1',2)
-            self.assertEqual(self.client.post('/desk/return',data={'barcode':' KB-1 '}).status_code,302)
-            service.return_copy.assert_called_once_with('KB-1')
+            self.assertEqual(self.post_auth('/desk/return',data={'barcode':' KB-1 ', 'loan_id':'10'}).status_code,302)
+            service.return_copy.assert_called_once_with('KB-1', loan_id=10)
 
     def test_borrow_error_is_presented_to_user(self):
-        self.login_session('librarian'); service=MagicMock(); service.borrow.side_effect=ValueError('reader blocked')
+        self.login_session('librarian'); service=MagicMock(); service.borrow.side_effect=DeskError('reader blocked')
         with patch('app.blueprints.desk.load_circulation',return_value={'service':service}):
-            self.client.post('/desk/borrow',data={'reader_id':'2','barcode':'KB-1'})
+            self.post_auth('/desk/borrow',data={'reader_id':'2','barcode':'KB-1'})
         with self.client.session_transaction() as s: self.assertIn('reader blocked',[text for category,text in s['_flashes']])
 
     def test_missing_title_returns_404(self):

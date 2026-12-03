@@ -1,6 +1,7 @@
 """Reader loan queries and renewal rules, adapted from the account module."""
 
 from common.db import connect
+from borrow_return.transactions import transaction
 from borrow_return.service import LOAN_RULES, _lock_copy
 
 LOAN_QUERY = """
@@ -10,7 +11,7 @@ LOAN_QUERY = """
         l.due_at,
         l.returned_at,
         l.renewal_count,
-        (l.returned_at IS NULL AND l.due_at <= NOW()) AS overdue,
+        (l.returned_at IS NULL AND l.due_at < NOW()) AS overdue,
         EXISTS (
             SELECT 1 FROM reservation AS r
             WHERE r.title_id = t.title_id AND r.status = 'waiting'
@@ -97,7 +98,7 @@ def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
             l.returned_at,
             l.renewal_count,
             c.title_id,
-            (l.returned_at IS NULL AND l.due_at <= NOW()) AS overdue
+            (l.returned_at IS NULL AND l.due_at < NOW()) AS overdue
         FROM loan AS l
         JOIN copy AS c USING (copy_id)
         WHERE l.loan_id = %s
@@ -138,7 +139,7 @@ def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
           AND reader_id = %s
           AND returned_at IS NULL
           AND renewal_count = 0
-          AND due_at > NOW()
+          AND due_at >= NOW()
         """,
         (days, loan_id, reader_id),
     )
@@ -148,7 +149,7 @@ def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
 
 
 def load_renew_loan(loan_id, reader_id, reader_category):
-    with connect() as connection, connection.cursor() as cursor:
+    with transaction(connect) as (connection, cursor):
         days = renew_loan_for_reader(cursor, loan_id, reader_id, reader_category)
         connection.commit()
         return days

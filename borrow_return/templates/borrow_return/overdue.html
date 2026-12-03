@@ -4,6 +4,7 @@
   <h1>Overdue and fees</h1>
   <p>Each overdue loan receives one fixed charge using the configured overdue fee amount. Repeated checks preserve existing charges.</p>
   <form method="post" action="{{ url_for('desk.generate_fees') }}" class="login-form">
+    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     <button type="submit">Generate overdue fees</button>
   </form>
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}

@@ -8,6 +8,7 @@ from app.account_settings import PasswordError, load_account, update_password
 from app.blueprints.auth import login_required, role_required
 from app.security import csrf_is_valid, reject_csrf, wants_json as _wants_json
 from common.db import connect
+from borrow_return.transactions import DatabaseBusyError
 
 from borrow_return.renewal import (
     AccountError, get_reader_loans, load_reader_loans,
@@ -165,7 +166,7 @@ def renew_loan(loan_id):
         if _wants_json():
             return jsonify(ok=False, message="You cannot renew this loan."), 403
         abort(403)
-    except AccountError as exc:
+    except (AccountError, DatabaseBusyError) as exc:
         if _wants_json():
             return jsonify(ok=False, message=str(exc)), 409
         flash(str(exc))

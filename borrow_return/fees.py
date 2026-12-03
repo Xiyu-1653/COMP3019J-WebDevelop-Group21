@@ -3,6 +3,7 @@
 from decimal import Decimal, InvalidOperation
 
 from common.db import connect
+from borrow_return.transactions import transaction
 
 
 def _overdue_fee_amount(cursor):
@@ -50,7 +51,7 @@ def generate_overdue_fees(cursor, copy_id=None):
 
 
 def generate_all_overdue_fees():
-    with connect() as connection, connection.cursor() as cursor:
+    with transaction(connect) as (connection, cursor):
         generate_overdue_fees(cursor)
         connection.commit()
 
@@ -116,7 +117,7 @@ class FeePaymentError(Exception):
 
 def record_payment(fee_id, librarian_id):
     """Mark an unpaid fee paid once; preserve its amount and history."""
-    with connect() as connection, connection.cursor() as cursor:
+    with transaction(connect) as (connection, cursor):
         cursor.execute(
             "SELECT user_id FROM user WHERE user_id = %s AND role = 'librarian'",
             (librarian_id,),

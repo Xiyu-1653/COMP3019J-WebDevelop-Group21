@@ -19,6 +19,7 @@
 {% for copy in copies %}
 <tr><td>{{ copy.title }}</td><td>{{ copy.author }}</td><td>{{ copy.barcode }}</td><td>{{ copy.location or '—' }}</td><td>{{ copy.status | replace('_', ' ') | capitalize }}</td>
 <td><form method="post" action="{{ url_for('desk.borrow') }}">
+<input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
 <input type="hidden" name="barcode" value="{{ copy.barcode }}"><input type="hidden" name="q" value="{{ query }}">
 <button type="submit" {% if copy.status != 'available' %}disabled{% endif %}>Borrow</button>
 </form></td></tr>
@@ -33,6 +34,8 @@
 {% for loan in loans %}
 <tr><td>{{ loan.title }}</td><td>{{ loan.barcode }}</td><td>{{ loan.borrowed_at }}</td><td>{{ loan.due_at }}</td>
 <td><form method="post" action="{{ url_for('desk.return_copy') }}">
+<input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+<input type="hidden" name="loan_id" value="{{ loan.loan_id }}">
 <input type="hidden" name="barcode" value="{{ loan.barcode }}"><input type="hidden" name="q" value="{{ query }}">
 <button type="submit">Return</button></form></td></tr>
 {% else %}<tr><td colspan="5">You have no active loans.</td></tr>{% endfor %}
