@@ -810,6 +810,50 @@ button:disabled {
 /* Account-only interactions */
 .account-tasks { margin-bottom: 1.5rem; }
 .account-tasks h2 { margin-top: 0; }
+
+/* My Library: main content left, attention sidebar right */
+.library-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.library-main {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.library-main .library-summary,
+.library-main .library-panels {
+  margin-bottom: 0;
+}
+
+.library-main .library-panels {
+  grid-template-columns: 1fr;
+}
+
+.library-sidebar {
+  position: sticky;
+  top: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.library-sidebar .account-tasks {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .library-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .library-sidebar {
+    position: static;
+  }
+}
 .task-urgent strong { color: #9b1c1c; }
 .notice-badge {
   display: inline-flex; align-items: center; justify-content: center;
