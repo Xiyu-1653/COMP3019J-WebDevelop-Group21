@@ -1,6 +1,6 @@
 """Reader-owned notification queries; reservation state is only read here."""
 
-from common.db import connect
+from app.db import connect
 
 PAGE_SIZE = 20
 

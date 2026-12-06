@@ -4,8 +4,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from app import create_app
-from app.account_notices import load_notices
-from app.account_reviews import ReviewError, create_review
+from app.services.account_notices import load_notices
+from app.services.account_reviews import ReviewError, create_review
 
 
 def connection_with(summary):
@@ -117,11 +117,11 @@ class ReviewBoundaryTests(unittest.TestCase):
              "username": "alice", "title": "Clean Code"},
             {"review_count": 1, "average_rating": 1},
         ]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             create_review(2, 1, 1, "")
         insert = next(call for call in cursor.execute.call_args_list if "INSERT INTO review" in call.args[0])
         self.assertEqual(insert.args[1], (2, 1, 1, None))
-        with patch("app.account_reviews.connect") as connect:
+        with patch("app.services.account_reviews.connect") as connect:
             for rating, comment in ((1, "书" * 1001), (0, "ok"), (6, "ok")):
                 with self.subTest(rating=rating, comment_length=len(comment)):
                     with self.assertRaises(ReviewError):
@@ -129,13 +129,13 @@ class ReviewBoundaryTests(unittest.TestCase):
             connect.assert_not_called()
 
     def test_unknown_and_non_numeric_ids_do_not_write(self):
-        with patch("app.account_reviews.load_title_reviews", return_value=None) as load:
+        with patch("app.services.account_reviews.load_title_reviews", return_value=None) as load:
             self.assertEqual(self.client.get("/titles/0/reviews").status_code, 404)
             text_id = self.client.get("/titles/abc/reviews")
         load.assert_called_once_with(0, 2)
         self.assertEqual(text_id.status_code, 404)
-        with patch("app.account_reviews.update_review", side_effect=LookupError) as update, \
-             patch("app.account_reviews.delete_review") as delete:
+        with patch("app.services.account_reviews.update_review", side_effect=LookupError) as update, \
+             patch("app.services.account_reviews.delete_review") as delete:
             missing_review = self.client.post(
                 "/reviews/0/edit",
                 data={"csrf_token": "test-csrf", "rating": "4", "comment": "x"},
@@ -158,7 +158,7 @@ class ReviewBoundaryTests(unittest.TestCase):
              "username": "alice", "title": "Clean Code"},
             {"review_count": 1, "average_rating": 5},
         ]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             create_review(2, 1, 5, payload)
         insert = next(call for call in cursor.execute.call_args_list if "INSERT INTO review" in call.args[0])
         self.assertNotIn(payload, insert.args[0])
@@ -185,7 +185,7 @@ class NoticeBoundaryTests(unittest.TestCase):
     def test_page_numbers_are_clamped_and_invalid_pages_start_at_one(self):
         for requested in (0, -5, None, "abc"):
             connection, cursor = connection_with({"total": 0, "unread": 0})
-            with self.subTest(page=requested), patch("app.account_notices.connect", return_value=connection):
+            with self.subTest(page=requested), patch("app.services.account_notices.connect", return_value=connection):
                 data = load_notices(2, requested)
             self.assertEqual(data["page"], 1)
             self.assertEqual(data["unread"], 0)
@@ -195,15 +195,15 @@ class NoticeBoundaryTests(unittest.TestCase):
     def test_route_rejects_bad_pages_without_treating_them_as_an_empty_failure(self):
         payload = {"rows": [], "unread": 0, "page": 1, "pages": 1}
         for page in ("0", "-1", "abc", "999999"):
-            with self.subTest(page=page), patch("app.account_notices.load_notices", return_value=payload) as load:
+            with self.subTest(page=page), patch("app.services.account_notices.load_notices", return_value=payload) as load:
                 response = self.client.get(f"/my/notices?page={page}")
             self.assertEqual(response.status_code, 200)
             self.assertNotIn(b"temporarily unavailable", response.data)
             self.assertEqual(load.call_args.args[0], 2)
 
     def test_unknown_notice_id_is_not_found_and_does_not_mark_another_readers_notice(self):
-        with patch("app.account_notices.mark_read", side_effect=LookupError) as mark, \
-             patch("app.account_notices.notice_reservation", return_value=None) as load:
+        with patch("app.services.account_notices.mark_read", side_effect=LookupError) as mark, \
+             patch("app.services.account_notices.notice_reservation", return_value=None) as load:
             marked = self.client.post(
                 "/notices/0/read",
                 data={"csrf_token": "test-csrf", "user_id": "9"},

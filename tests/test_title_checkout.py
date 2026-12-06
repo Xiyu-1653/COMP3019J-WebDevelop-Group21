@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from app import create_app
-from borrow_return import service
+from app.services import circulation_service as service
 
 
 class TitleCheckoutTests(unittest.TestCase):

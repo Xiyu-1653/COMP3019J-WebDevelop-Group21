@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app import create_app, account_notices
+from app import create_app
+from app.services import account_notices
 from app.blueprints import account
 
 

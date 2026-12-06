@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 from pymysql import OperationalError
 from app import create_app
-from borrow_return.transactions import transaction, DatabaseBusyError, DatabaseResultUnknownError
+from app.services.circulation_transactions import transaction, DatabaseBusyError, DatabaseResultUnknownError
 
 
 class TransactionTests(unittest.TestCase):

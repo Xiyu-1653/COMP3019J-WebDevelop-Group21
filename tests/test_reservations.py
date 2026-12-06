@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import MagicMock, patch
-from reservation_management import allocation, collection, expiration, queue
+from app.services import reservation_allocation as allocation, reservation_collection as collection, reservation_expiration as expiration, reservation_queue as queue
 
 class ReservationTests(unittest.TestCase):
     def test_waiting_queue_positions_renumber_from_one(self):
@@ -60,7 +60,7 @@ class ReservationTests(unittest.TestCase):
     def test_collect_ready_reservation(self):
         cursor = MagicMock()
         with patch.object(collection, 'process_expired_reservations') as expire, patch(
-            'borrow_return.collection.collect_with_cursor', return_value=42
+            'app.services.circulation_collection.collect_with_cursor', return_value=42
         ) as checkout:
             self.assertEqual(collection.collect_reservation(cursor, 7, 1, 999), 42)
         expire.assert_called_once_with(cursor)

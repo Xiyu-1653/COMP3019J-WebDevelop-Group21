@@ -3,13 +3,19 @@
 from flask import current_app, Blueprint, flash, redirect, render_template, request, session, url_for
 
 from app.blueprints.auth import librarian_required, role_required
-from app.integrations import load_circulation
 from app.security import csrf_is_valid, reject_csrf
-from borrow_return.service import DeskError
-from borrow_return.transactions import DatabaseBusyError, DatabaseResultUnknownError
-from borrow_return.fees import generate_all_overdue_fees, load_overdue_loans
+from app.services import circulation_admin as admin
+from app.services import circulation_service as service
+from app.services.circulation_fees import generate_all_overdue_fees, load_overdue_loans
+from app.services.circulation_service import DeskError
+from app.services.circulation_transactions import DatabaseBusyError, DatabaseResultUnknownError
 
-desk_bp = Blueprint("desk", __name__, template_folder="../../borrow_return/templates")
+desk_bp = Blueprint("desk", __name__)
+
+
+def load_circulation():
+    """Return the circulation service used by these routes."""
+    return {"service": service}
 
 
 def _show_write_error(error):
@@ -54,8 +60,8 @@ def index():
         except Exception:
             context = {"query": query, "copies": [], "loans": [],
                        "error": "Could not load the desk. Please try again."}
-        return render_template("borrow_return/self_service.html", **context)
-    from borrow_return.admin import load_records
+        return render_template("circulation/self_service.html", **context)
+    from app.services.circulation_admin import load_records
 
     try:
         context = load_records(
@@ -81,7 +87,7 @@ def overdue():
         loans = load_overdue_loans()
     except Exception:
         error = "Could not load overdue loans. Please try again."
-    return render_template("borrow_return/overdue.html", loans=loans, error=error)
+    return render_template("circulation/overdue.html", loans=loans, error=error)
 
 
 @desk_bp.post("/desk/overdue/generate")
@@ -169,7 +175,7 @@ def return_copy():
 @role_required("reader")
 def borrow_from_title(title_id):
     """Borrow from the catalogue without changing the existing desk workflow."""
-    from borrow_return import service
+    from app.services import circulation_service as service
 
     if not csrf_is_valid():
         return reject_csrf()
@@ -186,7 +192,7 @@ def borrow_from_title(title_id):
 @desk_bp.post("/desk/assist/borrow")
 @librarian_required
 def assist_borrow():
-    from borrow_return import admin, service
+    from app.services import circulation_admin as admin, circulation_service as service
 
     if not csrf_is_valid():
         return reject_csrf()
@@ -205,7 +211,7 @@ def assist_borrow():
 @desk_bp.post("/desk/assist/return/<int:loan_id>")
 @librarian_required
 def assist_return(loan_id):
-    from borrow_return import admin, service
+    from app.services import circulation_admin as admin, circulation_service as service
 
     if not csrf_is_valid():
         return reject_csrf()

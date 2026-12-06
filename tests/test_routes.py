@@ -2,8 +2,8 @@ import unittest
 from unittest.mock import patch, MagicMock
 from werkzeug.security import generate_password_hash
 from app import create_app
-from catalogue.queries import CatalogueError
-from borrow_return.service import DeskError
+from app.services.catalogue_queries import CatalogueError
+from app.services.circulation_service import DeskError
 
 class RouteTests(unittest.TestCase):
     def setUp(self):

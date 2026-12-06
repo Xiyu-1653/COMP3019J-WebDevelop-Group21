@@ -2,8 +2,8 @@
 
 from decimal import Decimal, InvalidOperation
 
-from common.db import connect
-from borrow_return.transactions import transaction
+from app.db import connect
+from app.services.circulation_transactions import transaction
 
 
 def _overdue_fee_amount(cursor):

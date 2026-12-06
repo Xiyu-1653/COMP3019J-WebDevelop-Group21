@@ -11,8 +11,8 @@ import unittest
 
 from pymysql.err import IntegrityError
 
-from catalogue import queries
-from common.db import connect
+from app.services import catalogue_queries as queries
+from app.db import connect
 
 
 def _database_configured():

@@ -3,12 +3,18 @@
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from app.blueprints.auth import librarian_required, login_required
-from app.integrations import load_catalogue
+from app.db import connect
+from app.services import catalogue_queries as queries
 
 catalogue_bp = Blueprint("catalogue", __name__)
 
 CATALOGUE_PAGE_SIZE = 12
 _SEARCH_FIELDS = ("all", "title", "author", "isbn")
+
+
+def load_catalogue():
+    """Return the catalogue service used by these routes."""
+    return {"connect": connect, "queries": queries}
 
 
 def _placeholder(heading, detail):

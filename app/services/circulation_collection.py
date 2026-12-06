@@ -1,8 +1,8 @@
 """Reservation checkout using the same eligibility rules as ordinary loans."""
 
-from common.db import connect
-from borrow_return.transactions import transaction
-from borrow_return.service import DeskError, _issue_loan
+from app.db import connect
+from app.services.circulation_transactions import transaction
+from app.services.circulation_service import DeskError, _issue_loan
 
 
 def collect_with_cursor(cursor, reservation_id, librarian_id):

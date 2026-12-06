@@ -1,7 +1,7 @@
 """Handle a reader collecting or cancelling a reservation."""
 
-from .allocation import allocate_available_copy
-from .expiration import process_expired_reservations, send_collection_reminders
+from app.services.reservation_allocation import allocate_available_copy
+from app.services.reservation_expiration import process_expired_reservations, send_collection_reminders
 
 
 class ReservationError(Exception):
@@ -10,8 +10,8 @@ class ReservationError(Exception):
 
 def collect_reservation(cursor, reservation_id, librarian_id, loan_days=None):
     """Compatibility entry point; the reader category determines the loan period."""
-    from borrow_return.collection import collect_with_cursor
-    from borrow_return.service import DeskError
+    from app.services.circulation_collection import collect_with_cursor
+    from app.services.circulation_service import DeskError
 
     process_expired_reservations(cursor)
     send_collection_reminders(cursor)

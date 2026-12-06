@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import MagicMock, patch
-from borrow_return import service
+from app.services import circulation_service as service
 
 class BorrowReturnTests(unittest.TestCase):
     def cursor(self, category='undergraduate', loans=None, fee=None):

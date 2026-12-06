@@ -47,18 +47,20 @@ Password for every seed account: `KnowBook123`
 | `dave` | undergraduate | Reserved copy waiting for collection |
 | `eve` | undergraduate | Current loan on Algorithms |
 
-## Website shell
+## Run the website
 
-The shared Flask app lives in `app/`. It has the home page, navigation and empty routes for each management module. Module owners implement the pages on their branches; do not add a second Flask application.
+There is one Flask application. From the repository root:
 
-```
+```powershell
 pip install -r requirements.txt
 python -m flask --app app run --debug
 ```
 
 Open http://127.0.0.1:5000/
 
-| Page | Route |
+`app/blueprints/` handles HTTP routes. `app/services/` holds catalogue, circulation, reservation and account rules. `app/db.py` is the only database connection entry. Templates live under `app/templates/`, and CSS, JavaScript and covers live under `app/static/`.
+
+## Pages
 |------|--------|
 | Home | `/` |
 | Login | `/login` |

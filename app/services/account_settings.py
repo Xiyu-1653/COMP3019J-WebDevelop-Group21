@@ -6,7 +6,7 @@ with Werkzeug's hash and the plaintext is never written to the database.
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from common.db import connect
+from app.db import connect
 
 PASSWORD_MIN = 8
 PASSWORD_MAX = 1024

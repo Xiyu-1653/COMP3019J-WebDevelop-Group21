@@ -11,9 +11,26 @@ from flask import (
 )
 
 from app.blueprints.auth import librarian_required, login_required, role_required
-from app.integrations import load_reservations
+from app.db import connect
+from app.services import (
+    reservation_allocation as allocation,
+    reservation_collection as collection,
+    reservation_expiration as expiration,
+    reservation_queue as queue,
+)
 
 reservations_bp = Blueprint("reservations", __name__)
+
+
+def load_reservations():
+    """Return the reservation services used by these routes."""
+    return {
+        "connect": connect,
+        "queue": queue,
+        "allocation": allocation,
+        "collection": collection,
+        "expiration": expiration,
+    }
 
 
 @reservations_bp.get("/my/reservations")
@@ -235,8 +252,8 @@ def cancel(reservation_id):
 @librarian_required
 def collect():
     from app.security import csrf_is_valid, reject_csrf
-    from borrow_return.collection import collect as collect_copy
-    from borrow_return.service import DeskError
+    from app.services.circulation_collection import collect as collect_copy
+    from app.services.circulation_service import DeskError
 
     if not csrf_is_valid():
         return reject_csrf()

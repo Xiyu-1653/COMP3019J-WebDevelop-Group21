@@ -6,7 +6,7 @@ the request, and it does not change loans, reservations or fees.
 
 from pymysql.err import IntegrityError
 
-from common.db import connect
+from app.db import connect
 
 COMMENT_LIMIT = 1000
 INVALID_RATING = "Choose a rating from 1 to 5."

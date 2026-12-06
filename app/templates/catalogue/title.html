@@ -45,7 +45,7 @@
             <td>{{ c.status | replace('_', ' ') | capitalize }}</td>
             <td>{{ c.location or "—" }}</td>
             {% if current_user and current_user.role == 'reader' %}
-              <td>{% include "borrow_return/_borrow_copy.html" %}</td>
+              <td>{% include "circulation/_borrow_copy.html" %}</td>
             {% endif %}
             {% if current_user and current_user.role == 'librarian' %}
               <td>

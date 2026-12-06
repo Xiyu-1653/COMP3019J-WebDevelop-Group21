@@ -1,9 +1,9 @@
 """Borrowing services called by the shared circulation desk."""
 
-from common.db import connect
-from borrow_return.transactions import transaction
-from borrow_return.fees import generate_overdue_fees
-from reservation_management.allocation import allocate_available_copy
+from app.db import connect
+from app.services.circulation_transactions import transaction
+from app.services.circulation_fees import generate_overdue_fees
+from app.services.reservation_allocation import allocate_available_copy
 
 LOAN_RULES = {
     "undergraduate": (14, 5),

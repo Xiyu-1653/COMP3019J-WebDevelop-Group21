@@ -3,13 +3,28 @@ import os
 import unittest
 from uuid import uuid4
 
-from common.db import connect
-from borrow_return import admin, collection, fees, service
+from app.db import connect
+from app.services import circulation_admin as admin, circulation_collection as collection, circulation_fees as fees, circulation_service as service
 
 
-@unittest.skipUnless(os.environ.get('RUN_CIRCULATION_DB_TESTS') == '1',
-                     'Set RUN_CIRCULATION_DB_TESTS=1 for development database tests')
+from tests.mysql_guard import activate_test_database, selected
+
+
+@unittest.skipUnless(
+    selected("RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"),
+    "Set RUN_CIRCULATION_DB_TESTS=1 and CIRCULATION_TEST_DATABASE_URL to a dedicated test database",
+)
 class CirculationWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._restore_database = activate_test_database(
+            "RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._restore_database()
+
     def test_return_payment_reservation_and_collection(self):
         token = uuid4().hex[:16]
         users = []
@@ -78,7 +93,7 @@ class CirculationWorkflowTests(unittest.TestCase):
             self.assertEqual(len(records['loans']), 1)
             assisted_loan = records['loans'][0]
             self.assertEqual(assisted_loan['reader_id'], reader_id)
-            from borrow_return.renewal import load_reader_loans
+            from app.services.circulation_renewal import load_reader_loans
             active, history = load_reader_loans(reader_id)
             self.assertIn(assisted_loan['loan_id'], [loan['loan_id'] for loan in active])
             admin.return_loan(assisted_loan['loan_id'], librarian_id)

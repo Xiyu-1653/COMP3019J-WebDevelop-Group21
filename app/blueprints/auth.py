@@ -17,9 +17,9 @@ from flask import (
 )
 from werkzeug.security import check_password_hash
 
-from app.account_notices import unread_count
+from app.services.account_notices import unread_count
 from app.security import CSRF_MESSAGE, account_csrf_token, csrf_is_valid, reject_csrf
-from common.db import connect
+from app.db import connect
 
 auth_bp = Blueprint("auth", __name__)
 

@@ -18,10 +18,10 @@ from uuid import uuid4
 import pymysql
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app.account_notices import load_notices, mark_read, notice_reservation, unread_count
-from app.account_reviews import ReviewError, create_review, delete_review, update_review
-from app.account_settings import PasswordError, update_password
-from app.account_summary import load_reader_dashboard
+from app.services.account_notices import load_notices, mark_read, notice_reservation, unread_count
+from app.services.account_reviews import ReviewError, create_review, delete_review, update_review
+from app.services.account_settings import PasswordError, update_password
+from app.services.account_summary import load_reader_dashboard
 
 RUN_FLAG = "RUN_ACCOUNT_DB_TESTS"
 URL_ENV = "ACCOUNT_TEST_DATABASE_URL"
@@ -55,7 +55,8 @@ class AccountDatabaseTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from scripts.init_db import load_env, parse_database_url, split_sql
+        from app.db import load_env, parse_database_url
+        from scripts.init_db import split_sql
         from pathlib import Path
 
         load_env()
@@ -88,7 +89,7 @@ class AccountDatabaseTests(unittest.TestCase):
             os.environ.pop("DATABASE_URL", None)
 
     def setUp(self):
-        from common.db import connect
+        from app.db import connect
         self.connect = connect
         self.token = uuid4().hex[:12]
         self.users = []
@@ -432,7 +433,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(page["page"], 1)
 
     def test_stale_renew_buttons_follow_the_current_loan_and_reservation(self):
-        from borrow_return.renewal import AccountError, load_renew_loan
+        from app.services.circulation_renewal import AccountError, load_renew_loan
 
         reader = self.add_user("a")
         other = self.add_user("b")

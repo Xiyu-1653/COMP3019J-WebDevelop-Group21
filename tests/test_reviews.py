@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 from pymysql.err import IntegrityError
 
 from app import create_app
-from app.account_reviews import (
+from app.services.account_reviews import (
     ReviewError,
     create_review,
     delete_review,
@@ -59,7 +59,7 @@ class ReviewServiceTests(unittest.TestCase):
                     review_row(rating=rating, comment="Nice"),
                     {"review_count": 1, "average_rating": rating},
                 ]
-                with patch("app.account_reviews.connect", return_value=connection):
+                with patch("app.services.account_reviews.connect", return_value=connection):
                     result = create_review(2, 1, f"  {rating}  ", "  Nice  ")
                 insert = next(call for call in cursor.execute.call_args_list if "INSERT INTO review" in call.args[0])
                 self.assertEqual(insert.args[1], (2, 1, rating, "Nice"))
@@ -72,14 +72,14 @@ class ReviewServiceTests(unittest.TestCase):
 
     def test_rating_outside_1_to_5_is_rejected_before_the_database(self):
         for rating in (0, 6, -1, "9", "0", "abc", None, "", "1.5", True):
-            with self.subTest(rating=rating), patch("app.account_reviews.connect") as connect:
+            with self.subTest(rating=rating), patch("app.services.account_reviews.connect") as connect:
                 with self.assertRaises(ReviewError) as caught:
                     create_review(2, 1, rating, "Hello")
                 self.assertEqual(caught.exception.status, 400)
                 connect.assert_not_called()
 
     def test_comment_over_1000_characters_is_rejected(self):
-        with patch("app.account_reviews.connect") as connect:
+        with patch("app.services.account_reviews.connect") as connect:
             with self.assertRaises(ReviewError) as caught:
                 create_review(2, 1, 5, "书" * 1001)
         self.assertIn("1000", str(caught.exception))
@@ -92,7 +92,7 @@ class ReviewServiceTests(unittest.TestCase):
             {"title_id": 1}, None, review_row(comment=comment),
             {"review_count": 1, "average_rating": 5},
         ]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             create_review(2, 1, 5, comment)
         insert = next(call for call in cursor.execute.call_args_list if "INSERT INTO review" in call.args[0])
         self.assertEqual(insert.args[1][3], comment)
@@ -100,7 +100,7 @@ class ReviewServiceTests(unittest.TestCase):
     def test_duplicate_review_is_rejected_before_insert(self):
         connection, cursor = mock_connection()
         cursor.fetchone.side_effect = [{"title_id": 1}, {"review_id": 4}]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             with self.assertRaises(ReviewError) as caught:
                 create_review(2, 1, 5, "Again")
         self.assertEqual(caught.exception.status, 409)
@@ -117,7 +117,7 @@ class ReviewServiceTests(unittest.TestCase):
                 raise IntegrityError(1062, "Duplicate entry for uk_review_user_title")
 
         cursor.execute.side_effect = execute
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             with self.assertRaises(ReviewError) as caught:
                 create_review(2, 1, 5, "Again")
         self.assertEqual(caught.exception.status, 409)
@@ -128,7 +128,7 @@ class ReviewServiceTests(unittest.TestCase):
     def test_missing_title_cannot_be_reviewed(self):
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = None
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             with self.assertRaises(ReviewError) as caught:
                 create_review(2, 99, 5, "Hello")
         self.assertEqual(caught.exception.status, 404)
@@ -142,7 +142,7 @@ class ReviewServiceTests(unittest.TestCase):
             review_row(comment="Edited", rating=4),
             {"review_count": 1, "average_rating": 4},
         ]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             result = update_review(2, 15, 4, "Edited")
         update = next(call for call in cursor.execute.call_args_list if "UPDATE review" in call.args[0])
         self.assertIn("review_id = %s AND user_id = %s", update.args[0])
@@ -153,7 +153,7 @@ class ReviewServiceTests(unittest.TestCase):
     def test_reader_cannot_update_someone_elses_review(self):
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = None
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             with self.assertRaises(LookupError):
                 update_review(2, 8, 4, "Stolen")
         sql, params = cursor.execute.call_args.args
@@ -165,7 +165,7 @@ class ReviewServiceTests(unittest.TestCase):
     def test_reader_can_delete_their_own_review(self):
         connection, cursor = mock_connection()
         cursor.fetchone.side_effect = [{"title_id": 1}, {"review_count": 0, "average_rating": None}]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             result = delete_review(2, 15)
         delete = next(call for call in cursor.execute.call_args_list if "DELETE FROM review" in call.args[0])
         self.assertEqual(delete.args[1], (15, 2))
@@ -175,7 +175,7 @@ class ReviewServiceTests(unittest.TestCase):
     def test_reader_cannot_delete_someone_elses_review(self):
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = None
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             with self.assertRaises(LookupError):
                 delete_review(2, 8)
         self.assertFalse(any("DELETE" in call.args[0] for call in cursor.execute.call_args_list))
@@ -188,7 +188,7 @@ class ReviewServiceTests(unittest.TestCase):
             review_row(user_id=2, rating=5),
             review_row(review_id=16, user_id=3, username="bob", rating=4, comment="Fair"),
         ]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             data = load_title_reviews(1, 2)
         for call in cursor.execute.call_args_list:
             sql, params = call.args
@@ -205,7 +205,7 @@ class ReviewServiceTests(unittest.TestCase):
     def test_my_reviews_are_limited_to_the_requested_user(self):
         connection, cursor = mock_connection()
         cursor.fetchall.return_value = [review_row()]
-        with patch("app.account_reviews.connect", return_value=connection):
+        with patch("app.services.account_reviews.connect", return_value=connection):
             rows = load_my_reviews(2)
         sql, params = cursor.execute.call_args.args
         self.assertIn("r.user_id = %s", sql)
@@ -256,8 +256,8 @@ class ReviewRouteTests(unittest.TestCase):
                 self.assertIn(path, rules)
 
     def test_anonymous_visitors_cannot_read_or_write_reviews(self):
-        with patch("app.account_reviews.load_title_reviews") as load, \
-             patch("app.account_reviews.create_review") as create:
+        with patch("app.services.account_reviews.load_title_reviews") as load, \
+             patch("app.services.account_reviews.create_review") as create:
             reading = self.client.get("/titles/1/reviews")
             writing = self.client.post(
                 "/titles/1/reviews",
@@ -279,7 +279,7 @@ class ReviewRouteTests(unittest.TestCase):
         saved["review"]["created_at"] = "2026-12-02 10:00:00"
         saved["review"]["updated_at"] = "2026-12-02 10:00:00"
         saved["review"]["mine"] = True
-        with patch("app.account_reviews.create_review", return_value=saved) as create:
+        with patch("app.services.account_reviews.create_review", return_value=saved) as create:
             response = self.post("/titles/1/reviews", {"rating": "5", "comment": "Hello", "user_id": "999"})
         create.assert_called_once_with(2, 1, "5", "Hello")
         self.assertTrue(response.json["ok"])
@@ -287,7 +287,7 @@ class ReviewRouteTests(unittest.TestCase):
 
     def test_create_form_works_without_javascript(self):
         self.sign_in()
-        with patch("app.account_reviews.create_review", return_value={"review": {}, "title_id": 1}) as create:
+        with patch("app.services.account_reviews.create_review", return_value={"review": {}, "title_id": 1}) as create:
             response = self.post(
                 "/titles/1/reviews",
                 {"rating": "5", "comment": "Hello", "user_id": "999", "return_to": "title"},
@@ -304,7 +304,7 @@ class ReviewRouteTests(unittest.TestCase):
             "reviews": [], "review_count": 0, "average_rating": None,
         }
         comment = "</textarea><script>alert(1)</script>"
-        with patch("app.account_reviews.load_title_reviews", return_value=page) as load:
+        with patch("app.services.account_reviews.load_title_reviews", return_value=page) as load:
             response = self.post(
                 "/titles/1/reviews",
                 {"rating": "9", "comment": comment, "user_id": "999"},
@@ -328,7 +328,7 @@ class ReviewRouteTests(unittest.TestCase):
             }],
             "review_count": 1, "average_rating": 5,
         }
-        with patch("app.account_reviews.load_title_reviews", return_value=page):
+        with patch("app.services.account_reviews.load_title_reviews", return_value=page):
             response = self.client.get("/titles/1/reviews")
         self.assertEqual(response.status_code, 200)
         self.assertNotIn(b"<script>alert(1)</script>", response.data)
@@ -349,8 +349,8 @@ class ReviewRouteTests(unittest.TestCase):
             }],
             "review_count": 1, "average_rating": 5,
         }
-        with patch("app.account_reviews.load_title_reviews", return_value=page) as load, \
-             patch("app.account_reviews.create_review") as create:
+        with patch("app.services.account_reviews.load_title_reviews", return_value=page) as load, \
+             patch("app.services.account_reviews.create_review") as create:
             reading = self.client.get("/titles/1/reviews")
             writing = self.post("/titles/1/reviews", {"rating": "5", "comment": "No", "user_id": "2"})
         load.assert_called_once_with(1, 1)
@@ -371,9 +371,9 @@ class ReviewRouteTests(unittest.TestCase):
         for path, data in paths:
             for token in ("", "wrong"):
                 with self.subTest(path=path, token=token), \
-                     patch("app.account_reviews.create_review") as create, \
-                     patch("app.account_reviews.update_review") as update, \
-                     patch("app.account_reviews.delete_review") as delete:
+                     patch("app.services.account_reviews.create_review") as create, \
+                     patch("app.services.account_reviews.update_review") as update, \
+                     patch("app.services.account_reviews.delete_review") as delete:
                     response = self.client.post(
                         path,
                         data={"csrf_token": token, **data},
@@ -386,9 +386,9 @@ class ReviewRouteTests(unittest.TestCase):
 
     def test_reader_cannot_edit_or_delete_another_review_through_the_url(self):
         self.sign_in()
-        with patch("app.account_reviews.update_review", side_effect=LookupError) as update:
+        with patch("app.services.account_reviews.update_review", side_effect=LookupError) as update:
             editing = self.post("/reviews/8/edit", {"rating": "4", "comment": "stolen", "user_id": "3"})
-        with patch("app.account_reviews.delete_review", side_effect=LookupError) as delete:
+        with patch("app.services.account_reviews.delete_review", side_effect=LookupError) as delete:
             deleting = self.post("/reviews/8/delete", {"user_id": "3"})
         update.assert_called_once_with(2, 8, "4", "stolen")
         delete.assert_called_once_with(2, 8)
@@ -399,7 +399,7 @@ class ReviewRouteTests(unittest.TestCase):
 
     def test_delete_form_returns_to_my_reviews_without_javascript(self):
         self.sign_in()
-        with patch("app.account_reviews.delete_review", return_value={"review_id": 4, "title_id": 1}) as delete:
+        with patch("app.services.account_reviews.delete_review", return_value={"review_id": 4, "title_id": 1}) as delete:
             response = self.post("/reviews/4/delete", {"return_to": "mine", "user_id": "999"}, json=False)
         delete.assert_called_once_with(2, 4)
         self.assertEqual(response.status_code, 303)
@@ -412,7 +412,7 @@ class ReviewRouteTests(unittest.TestCase):
             "rating": 5, "comment": "Hello", "created_at": "2026-12-02",
             "updated_at": "2026-12-02", "mine": True,
         }]
-        with patch("app.account_reviews.load_my_reviews", return_value=rows) as load:
+        with patch("app.services.account_reviews.load_my_reviews", return_value=rows) as load:
             response = self.client.get("/my/reviews?user_id=999")
         load.assert_called_once_with(2)
         self.assertIn(b"View book reviews", response.data)
@@ -421,9 +421,9 @@ class ReviewRouteTests(unittest.TestCase):
 
     def test_database_errors_are_not_reported_as_an_empty_list(self):
         self.sign_in()
-        with patch("app.account_reviews.load_title_reviews", side_effect=RuntimeError("PRIVATE_DB_HOST")):
+        with patch("app.services.account_reviews.load_title_reviews", side_effect=RuntimeError("PRIVATE_DB_HOST")):
             listing = self.client.get("/titles/1/reviews")
-        with patch("app.account_reviews.create_review", side_effect=RuntimeError("PRIVATE_DB_HOST")):
+        with patch("app.services.account_reviews.create_review", side_effect=RuntimeError("PRIVATE_DB_HOST")):
             writing = self.post("/titles/1/reviews", {"rating": "5", "comment": "Hi"})
         self.assertEqual(listing.status_code, 503)
         self.assertEqual(writing.status_code, 503)
@@ -436,12 +436,12 @@ class ReviewRouteTests(unittest.TestCase):
 
     def test_missing_book_is_not_found(self):
         self.sign_in()
-        with patch("app.account_reviews.load_title_reviews", return_value=None):
+        with patch("app.services.account_reviews.load_title_reviews", return_value=None):
             self.assertEqual(self.client.get("/titles/404/reviews").status_code, 404)
 
     def test_librarian_cannot_open_my_reviews(self):
         self.sign_in("librarian", 1)
-        with patch("app.account_reviews.load_my_reviews") as load:
+        with patch("app.services.account_reviews.load_my_reviews") as load:
             response = self.client.get("/my/reviews")
         load.assert_not_called()
         self.assertTrue(response.location.endswith("/desk"))

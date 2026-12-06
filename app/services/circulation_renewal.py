@@ -1,8 +1,8 @@
 """Reader loan queries and renewal rules, adapted from the account module."""
 
-from common.db import connect
-from borrow_return.transactions import transaction
-from borrow_return.service import LOAN_RULES, _lock_copy
+from app.db import connect
+from app.services.circulation_transactions import transaction
+from app.services.circulation_service import LOAN_RULES, _lock_copy
 
 LOAN_QUERY = """
     SELECT

@@ -1,6 +1,6 @@
 """Expire uncollected reservations and pass copies to the next reader."""
 
-from .queue import get_first_waiting_reservation
+from app.services.reservation_queue import get_first_waiting_reservation
 
 REMINDER_MESSAGE = "Your reserved copy must be collected within 24 hours."
 

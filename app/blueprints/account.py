@@ -4,18 +4,18 @@ from decimal import Decimal
 
 from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
-from app.account_settings import PasswordError, load_account, update_password
+from app.services.account_settings import PasswordError, load_account, update_password
 from app.blueprints.auth import login_required, role_required
 from app.security import csrf_is_valid, reject_csrf, wants_json as _wants_json
-from common.db import connect
-from borrow_return.transactions import DatabaseBusyError
+from app.db import connect
+from app.services.circulation_transactions import DatabaseBusyError
 
-from borrow_return.renewal import (
+from app.services.circulation_renewal import (
     AccountError, get_reader_loans, load_reader_loans,
     load_renew_loan, renew_loan_for_reader,
 )
-from app.account_summary import load_reader_dashboard
-from app import account_notices
+from app.services.account_summary import load_reader_dashboard
+from app.services import account_notices
 
 account_bp = Blueprint("account", __name__)
 
@@ -197,7 +197,7 @@ def renew_loan(loan_id):
 @account_bp.post("/fees/<int:fee_id>/pay")
 @role_required("librarian")
 def pay_fee(fee_id):
-    from borrow_return.fees import FeePaymentError, record_payment
+    from app.services.circulation_fees import FeePaymentError, record_payment
 
     try:
         changed = record_payment(fee_id, session["user_id"])

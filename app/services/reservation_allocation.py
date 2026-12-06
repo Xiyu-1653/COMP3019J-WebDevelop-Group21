@@ -1,6 +1,6 @@
 """Allocate available copies to readers at the head of a FIFO queue."""
 
-from .queue import get_first_waiting_reservation
+from app.services.reservation_queue import get_first_waiting_reservation
 
 
 def allocate_available_copy(cursor, copy_id):

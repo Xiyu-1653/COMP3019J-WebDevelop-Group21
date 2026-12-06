@@ -1,6 +1,6 @@
 """Read-only reader overview; all deadlines use the database clock."""
 
-from common.db import connect
+from app.db import connect
 
 
 def load_reader_dashboard(reader_id):

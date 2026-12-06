@@ -13,41 +13,14 @@ import os
 import re
 import sys
 from pathlib import Path
-from urllib.parse import unquote, urlparse
 
 import pymysql
 from pymysql.constants import CLIENT
 
+from app.db import load_env, parse_database_url
+
 ROOT = Path(__file__).resolve().parents[1]
 DATABASE_DIR = ROOT / "database"
-ENV_FILE = ROOT / ".env"
-
-
-def load_env() -> None:
-    if not ENV_FILE.exists():
-        return
-    for raw in ENV_FILE.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-
-
-def parse_database_url(url: str) -> dict:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"mysql", "mysql+pymysql"}:
-        raise SystemExit("DATABASE_URL must be a mysql:// or mysql+pymysql:// URL")
-    if not parsed.hostname or not parsed.username:
-        raise SystemExit("DATABASE_URL must include username and host")
-    database = (parsed.path or "/knowbook").lstrip("/") or "knowbook"
-    return {
-        "host": parsed.hostname,
-        "port": parsed.port or 3306,
-        "user": unquote(parsed.username),
-        "password": unquote(parsed.password or ""),
-        "database": database,
-    }
 
 
 def split_sql(sql: str) -> list[str]:

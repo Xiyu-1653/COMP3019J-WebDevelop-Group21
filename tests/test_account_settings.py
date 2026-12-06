@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import create_app
-from app.account_settings import PasswordError, update_password
+from app.services.account_settings import PasswordError, update_password
 
 
 PROFILE = {
@@ -51,7 +51,7 @@ class PasswordServiceTests(unittest.TestCase):
             (current, current, current),
         )
         for values in cases:
-            with self.subTest(values=values), patch("app.account_settings.connect") as connect:
+            with self.subTest(values=values), patch("app.services.account_settings.connect") as connect:
                 with self.assertRaises(PasswordError):
                     update_password(2, *values)
                 connect.assert_not_called()
@@ -59,7 +59,7 @@ class PasswordServiceTests(unittest.TestCase):
     def test_wrong_current_password_does_not_write(self):
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
-        with patch("app.account_settings.connect", return_value=connection):
+        with patch("app.services.account_settings.connect", return_value=connection):
             with self.assertRaises(PasswordError) as caught:
                 update_password(2, "wrong-password", "updated-password", "updated-password")
         self.assertIn("incorrect", str(caught.exception))
@@ -71,7 +71,7 @@ class PasswordServiceTests(unittest.TestCase):
         original = generate_password_hash("current-password")
         cursor.fetchone.return_value = {"password_hash": original}
         updated = "updated-password"
-        with patch("app.account_settings.connect", return_value=connection):
+        with patch("app.services.account_settings.connect", return_value=connection):
             update_password(2, "current-password", updated, updated)
         sql, params = cursor.execute.call_args.args
         self.assertIn("UPDATE user", sql)
@@ -90,7 +90,7 @@ class PasswordServiceTests(unittest.TestCase):
                 connection, cursor = mock_connection()
                 cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
                 updated = "a" * length
-                with patch("app.account_settings.connect", return_value=connection):
+                with patch("app.services.account_settings.connect", return_value=connection):
                     update_password(2, "current-password", updated, updated)
                 stored = cursor.execute.call_args.args[1][0]
                 self.assertTrue(check_password_hash(stored, updated))
@@ -99,7 +99,7 @@ class PasswordServiceTests(unittest.TestCase):
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
         cursor.rowcount = 0
-        with patch("app.account_settings.connect", return_value=connection):
+        with patch("app.services.account_settings.connect", return_value=connection):
             with self.assertRaises(PasswordError) as caught:
                 update_password(2, "current-password", "updated-password", "updated-password")
         self.assertEqual(caught.exception.status, 409)
@@ -179,7 +179,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         self.sign_in()
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
-        with patch("app.account_settings.connect", return_value=connection):
+        with patch("app.services.account_settings.connect", return_value=connection):
             response = self.client.post("/my/settings/password", data=self.password_form())
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.location.endswith("/my/settings"))
@@ -198,7 +198,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
         cursor.rowcount = 0
-        with patch("app.account_settings.connect", return_value=connection):
+        with patch("app.services.account_settings.connect", return_value=connection):
             response = self.client.post(
                 "/my/settings/password",
                 data=self.password_form(),
@@ -214,7 +214,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         stored = generate_password_hash("current-password")
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": stored}
-        with patch("app.account_settings.connect", return_value=connection), \
+        with patch("app.services.account_settings.connect", return_value=connection), \
              patch("app.blueprints.account.load_account", return_value=PROFILE):
             response = self.client.post(
                 "/my/settings/password",
@@ -235,7 +235,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         )
         for overrides in cases:
             with self.subTest(overrides=overrides), \
-                 patch("app.account_settings.connect") as connect, \
+                 patch("app.services.account_settings.connect") as connect, \
                  patch("app.blueprints.account.load_account", return_value=PROFILE):
                 response = self.client.post("/my/settings/password", data=self.password_form(**overrides))
             self.assertEqual(response.status_code, 400)

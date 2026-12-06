@@ -1,7 +1,7 @@
 """Librarian circulation records and assisted checkout/return operations."""
 
-from common.db import connect
-from borrow_return import service
+from app.db import connect
+from app.services import circulation_service as service
 
 PAGE_SIZE = 20
 LOAN_STATUS = """CASE

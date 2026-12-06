@@ -5,18 +5,35 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
 from unittest.mock import patch
-from common.db import connect
-from borrow_return import service, renewal
-from borrow_return.transactions import DatabaseBusyError
+from app.db import connect
+from app.services import circulation_service as service, circulation_renewal as renewal
+from app.services.circulation_transactions import DatabaseBusyError
 
 
-@unittest.skipUnless(os.environ.get('RUN_CIRCULATION_DB_TESTS') == '1', 'Opt-in development database tests')
+from tests.mysql_guard import activate_test_database, selected
+
+
+@unittest.skipUnless(
+    selected("RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"),
+    "Set RUN_CIRCULATION_DB_TESTS=1 and CIRCULATION_TEST_DATABASE_URL to a dedicated test database",
+)
 class CirculationRaceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._restore_database = activate_test_database(
+            "RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._restore_database()
+
     def setUp(self):
         token = uuid4().hex[:16]
         self.title_ids = []
         self.copies = []
         self.reader_id = None
+        self.extra_users = []
         self.addCleanup(self.clean_fixture)
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute("INSERT INTO user (username, password_hash, role, reader_category) VALUES (%s, 'test', 'reader', 'undergraduate')", ('race-' + token,))
@@ -35,11 +52,19 @@ class CirculationRaceTests(unittest.TestCase):
             if self.reader_id is not None:
                 cursor.execute('DELETE FROM fee WHERE loan_id IN (SELECT loan_id FROM loan WHERE reader_id = %s)', (self.reader_id,))
                 cursor.execute('DELETE FROM loan WHERE reader_id = %s', (self.reader_id,))
+            for user_id in self.extra_users:
+                cursor.execute('DELETE FROM fee WHERE loan_id IN (SELECT loan_id FROM loan WHERE reader_id = %s)', (user_id,))
+                cursor.execute('DELETE FROM loan WHERE reader_id = %s', (user_id,))
+                cursor.execute('DELETE FROM reservation WHERE reader_id = %s', (user_id,))
             for title_id in self.title_ids:
+                cursor.execute('DELETE FROM notification WHERE reservation_id IN (SELECT reservation_id FROM reservation WHERE title_id = %s)', (title_id,))
+                cursor.execute('DELETE FROM reservation WHERE title_id = %s', (title_id,))
                 cursor.execute('DELETE FROM copy WHERE title_id = %s', (title_id,))
                 cursor.execute('DELETE FROM title WHERE title_id = %s', (title_id,))
             if self.reader_id is not None:
                 cursor.execute('DELETE FROM user WHERE user_id = %s', (self.reader_id,))
+            for user_id in self.extra_users:
+                cursor.execute('DELETE FROM user WHERE user_id = %s', (user_id,))
             connection.commit()
 
     def race(self, first, second):
@@ -154,3 +179,137 @@ class CirculationRaceTests(unittest.TestCase):
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute('SELECT COUNT(*) AS n FROM fee WHERE loan_id = %s', (loan_id,))
             self.assertEqual(cursor.fetchone()['n'], 0)
+
+    def test_two_simultaneous_renewals_extend_the_loan_once(self):
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+
+        def renew():
+            renewal.load_renew_loan(loan_id, self.reader_id, 'undergraduate')
+
+        self.assertCountEqual(self.race(renew, renew), ['success', 'rejected'])
+        saved = self.active_loan(barcode)
+        self.assertEqual(saved['renewal_count'], 1)
+        self.assertIsNone(saved['returned_at'])
+
+    def test_borrow_and_inventory_status_update_leave_a_consistent_copy(self):
+        copy_id, barcode = self.copies[0]
+
+        def borrow():
+            service.self_borrow(self.reader_id, barcode)
+
+        def mark_lost():
+            from app.services.catalogue_queries import CatalogueError, update_copy_status
+            try:
+                with connect() as connection, connection.cursor() as cursor:
+                    update_copy_status(cursor, copy_id, 'lost')
+                    connection.commit()
+            except CatalogueError as exc:
+                raise service.DeskError(str(exc)) from exc
+
+        results = self.race(borrow, mark_lost)
+        self.assertEqual(sorted(results), ['rejected', 'success'])
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT c.status, COUNT(l.loan_id) AS open_loans "
+                "FROM copy AS c LEFT JOIN loan AS l ON l.copy_id = c.copy_id AND l.returned_at IS NULL "
+                "WHERE c.copy_id = %s GROUP BY c.status",
+                (copy_id,),
+            )
+            saved = cursor.fetchone()
+        if saved['status'] == 'borrowed':
+            self.assertEqual(saved['open_loans'], 1)
+        else:
+            self.assertEqual(saved['status'], 'lost')
+            self.assertEqual(saved['open_loans'], 0)
+
+    def test_return_and_another_readers_borrow_leave_one_open_loan(self):
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO user (username, password_hash, role, reader_category) "
+                "VALUES (%s, 'test', 'reader', 'undergraduate')",
+                ('other-' + uuid4().hex[:12],),
+            )
+            other = cursor.lastrowid
+            connection.commit()
+        self.extra_users.append(other)
+
+        def give_back():
+            service.return_copy(barcode, reader_id=self.reader_id, loan_id=loan_id)
+
+        def borrow_other():
+            service.self_borrow(other, barcode)
+
+        self.race(give_back, borrow_other)
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT c.status, COUNT(l.loan_id) AS open_loans "
+                "FROM copy AS c LEFT JOIN loan AS l ON l.copy_id = c.copy_id AND l.returned_at IS NULL "
+                "WHERE c.barcode = %s GROUP BY c.status",
+                (barcode,),
+            )
+            saved = cursor.fetchone()
+        self.assertIn(saved['status'], ('available', 'borrowed'))
+        self.assertEqual(saved['open_loans'], 1 if saved['status'] == 'borrowed' else 0)
+
+    def test_two_librarians_cannot_pay_the_same_fee_twice(self):
+        from app.services.circulation_fees import record_payment
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO user (username, password_hash, role) VALUES (%s, 'test', 'librarian')",
+                ('pay-' + uuid4().hex[:12],),
+            )
+            librarian = cursor.lastrowid
+            cursor.execute(
+                "INSERT INTO fee (loan_id, amount, reason, status) VALUES (%s, 5.00, 'overdue', 'unpaid')",
+                (loan_id,),
+            )
+            fee_id = cursor.lastrowid
+            connection.commit()
+        self.extra_users.append(librarian)
+
+        def pay():
+            return record_payment(fee_id, librarian)
+
+        barrier = Barrier(2)
+
+        def run(action):
+            barrier.wait(timeout=10)
+            try:
+                return action()
+            except Exception as exc:
+                return exc
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(run, [pay, pay]))
+        self.assertCountEqual(results, [True, False])
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT status, amount, COUNT(*) AS n FROM fee WHERE fee_id = %s", (fee_id,))
+            saved = cursor.fetchone()
+        self.assertEqual(saved['status'], 'paid')
+        self.assertEqual(saved['n'], 1)
+
+    def test_two_overdue_generations_leave_one_charge(self):
+        from app.services.circulation_fees import generate_all_overdue_fees
+        barcode = self.copies[0][1]
+        service.self_borrow(self.reader_id, barcode)
+        loan_id = self.active_loan(barcode)['loan_id']
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute("UPDATE loan SET due_at = DATE_SUB(NOW(), INTERVAL 1 DAY) WHERE loan_id = %s", (loan_id,))
+            connection.commit()
+        self.assertCountEqual(self.race(generate_all_overdue_fees, generate_all_overdue_fees), ['success', 'success'])
+        with connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) AS n, SUM(amount) AS total FROM fee WHERE loan_id = %s AND reason = 'overdue'",
+                (loan_id,),
+            )
+            saved = cursor.fetchone()
+        self.assertEqual(saved['n'], 1)
+        self.assertEqual(int(saved['total']), 5)
