@@ -20,7 +20,6 @@
     <button type="submit">Log in</button>
     <span class="hint" data-login-status role="status" aria-live="polite"></span>
   </form>
-  <p class="hint">Accounts are issued by the library. This session ends after 60 minutes of inactivity.</p>
   </section>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='login.js') }}" defer></script>{% endblock %}

@@ -125,8 +125,8 @@
           {{ side_link('My Loans', url_for('account.loans'), ep in ('account.loans', 'account.renew_loan'), 'loans') }}
           {{ side_link('My Reservations', url_for('reservations.my_reservations'), ep == 'reservations.my_reservations', 'reservations') }}
           {{ side_link('Fee History', url_for('account.fees'), ep == 'account.fees', 'fees') }}
-          {{ side_link('My Reviews', url_for('reviews.my_reviews'), ep == 'reviews.my_reviews', 'reviews') }}
           {{ side_link('Notices', url_for('account.notices'), ep in ('account.notices', 'account.notice_reservation'), 'notices') }}
+          {{ side_link('My Reviews', url_for('reviews.my_reviews'), ep == 'reviews.my_reviews', 'reviews') }}
           {{ side_link('Account Settings', url_for('account.settings'), ep in ('account.settings', 'account.change_password'), 'settings') }}
         </nav>
       </div>

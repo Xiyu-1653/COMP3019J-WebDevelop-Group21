@@ -2,15 +2,17 @@
 {% block title %}Borrowing & Returns · Know Book{% endblock %}
 {% block content %}
 <h1>Borrowing &amp; Returns</h1>
-<p class="module-label">Self-service desk</p>
+<section class="library-panel">
 <form method="get" action="{{ url_for('desk.index') }}" class="login-form">
   <label>Book title, keyword, author or barcode
     <input type="text" name="q" value="{{ query }}" placeholder="Search for a book" required>
   </label>
   <button type="submit">Find item</button>
 </form>
+</section>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if query %}
+<section class="library-panel">
 <h2>Search results</h2>
 {% if truncated %}<p>Showing the first 50 copies. Refine your search for more specific results.</p>{% endif %}
 <div class="table-container"><table class="data">
@@ -24,9 +26,10 @@
 <button type="submit" {% if copy.status != 'available' %}disabled{% endif %}>Borrow</button>
 </form></td></tr>
 {% else %}<tr><td colspan="6">No copies found.</td></tr>{% endfor %}
-</tbody></table>
-<p>Availability is checked again when you borrow. Reserved copies are collected at the desk.</p>
+</tbody></table></div>
+</section>
 {% endif %}
+<section class="library-panel">
 <h2>My active loans</h2>
 <div class="table-container"><table class="data">
 <thead><tr><th>Book</th><th>Barcode</th><th>Borrowed</th><th>Due date</th><th>Return</th></tr></thead>
@@ -39,5 +42,6 @@
 <input type="hidden" name="barcode" value="{{ loan.barcode }}"><input type="hidden" name="q" value="{{ query }}">
 <button type="submit">Return</button></form></td></tr>
 {% else %}<tr><td colspan="5">You have no active loans.</td></tr>{% endfor %}
-</tbody></table>
+</tbody></table></div>
+</section>
 {% endblock %}

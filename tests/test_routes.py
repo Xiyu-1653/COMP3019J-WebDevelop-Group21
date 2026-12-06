@@ -63,7 +63,7 @@ class RouteTests(unittest.TestCase):
             response = self.client.get('/desk?q=Algorithms&reader_id=999')
         service.reader_desk_context.assert_called_once_with(2, 'Algorithms')
         self.assertEqual(response.status_code, 200)
-        for text in [b'Self-service desk', b'KB-1', b'KB-2', b'Borrow', b'Return']:
+        for text in [b'My active loans', b'KB-1', b'KB-2', b'Borrow', b'Return']:
             self.assertIn(text, response.data)
 
     def test_login_success_and_role_destination(self):

@@ -2,7 +2,6 @@
 {% block title %}My loans · Know Book{% endblock %}
 {% block content %}
   <h1>My loans</h1>
-  <p>A current loan can be renewed once, before it is overdue, if nobody is waiting.</p>
   {% include "borrow_return/fee_notice.html" %}
   {% if error %}
     <p class="flash">Could not load your loans: {{ error }}</p>

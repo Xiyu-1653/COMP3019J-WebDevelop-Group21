@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Fee history · Know Book{% endblock %}
 {% block content %}
-  <h1>Fee history</h1>
+  <header class="page-heading"><h1>Fee history</h1></header>
   {% if error %}
     <p class="flash">Could not load your fees: {{ error }}</p>
   {% endif %}
 
   {% if not error %}
-  <section class="library-panel">
-    <h2>Amount due: {{ '%.2f'|format(unpaid_amount) }}</h2>
-    <p>{{ unpaid_count }} unpaid {{ 'charge' if unpaid_count == 1 else 'charges' }}.</p>
-    <p>Pay at the circulation desk and quote the charge number. Unpaid fees block borrowing.</p>
-  </section>
+    <section class="library-panel">
+      <h2>Amount due</h2>
+      <p class="balance">{{ '%.2f'|format(unpaid_amount) }}</p>
+      <p>{{ unpaid_count }} unpaid {{ 'charge' if unpaid_count == 1 else 'charges' }}.</p>
+    </section>
   <div class="fee-filters" data-fee-filters hidden role="group" aria-label="Filter fee records">
     <button type="button" data-fee-filter="all" aria-pressed="true">All charges</button>
     <button type="button" data-fee-filter="unpaid" aria-pressed="false">Unpaid</button>

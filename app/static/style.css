@@ -19,7 +19,7 @@
   --radius-md: 10px;
   --header-height: 68px;
   --sidebar-width: 232px;
-  --content-max: 1360px;
+  --content-max: 1440px;
 }
 
 * { box-sizing: border-box; }
@@ -413,6 +413,77 @@ body {
 }
 .app-frame--standard .site-main, .app-frame--auth .site-main { max-width: var(--content-max); }
 
+.split-panels .account-form { max-width: none; }
+.split-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+  margin-bottom: 1.25rem;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1.25rem;
+  max-width: 52rem;
+}
+.field-grid .span-all,
+.field-grid button { grid-column: 1 / -1; }
+.field-grid label { display: grid; gap: 0.3rem; }
+.field-grid label.check { display: flex; align-items: center; }
+.field-grid input,
+.field-grid select,
+.field-grid textarea {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.home-section .login-form,
+.form-card .login-form,
+.split-panels .login-form { max-width: none; }
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+}
+.quick-card {
+  display: block;
+  padding: 1rem 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+.quick-card:hover { border-color: var(--accent); }
+.balance { margin: 0.2rem 0 0.4rem; font-size: 2rem; font-weight: 750; line-height: 1.1; }
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.breadcrumb a { color: var(--accent); text-decoration: none; }
+.breadcrumb a:hover { text-decoration: underline; }
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.past-loans { margin-top: 2rem; }
+.past-loans > h2 { color: var(--muted); font-size: 1.2rem; }
+@media (max-width: 960px) {
+  .split-panels, .field-grid, .detail-grid { grid-template-columns: 1fr; }
+}
+
 .module-label {
   color: var(--muted);
   font-size: 0.95rem;
@@ -427,6 +498,7 @@ body {
   margin: 0 0 1rem;
   background: #fff;
   border: 1px solid var(--line);
+  border-radius: var(--radius-md);
 }
 
 .history-filters label {
@@ -611,8 +683,13 @@ body {
 .login-form input,
 .login-form select,
 .login-form textarea {
+  width: 100%;
+  min-width: 0;
   font: inherit;
-  padding: 0.4rem 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
 .login-form label.check {
@@ -678,6 +755,7 @@ body {
   letter-spacing: 0.02em;
   color: var(--muted);
 }
+.data tbody tr:hover { background: #f8fafc; }
 
 .status-overdue {
   color: #9b1c1c;
@@ -771,7 +849,7 @@ button:disabled {
 
 .book-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
   gap: 1rem;
 }
 
@@ -856,7 +934,16 @@ button:disabled {
   color: var(--muted);
 }
 
-.home-hero { padding: 0.25rem 0 0.5rem; }
+.home-hero {
+  margin-bottom: 1.5rem;
+  padding: 1.75rem 2rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.home-hero h1 { margin: 0 0 0.35rem; }
+.home-hero .home-search { margin-bottom: 0; }
+.home-search input { width: 100%; }
 .home-search {
   display: flex;
   flex-wrap: wrap;
@@ -864,7 +951,7 @@ button:disabled {
   gap: 0.75rem;
   margin: 1rem 0;
 }
-.home-search label { display: grid; gap: 0.35rem; }
+.home-search label { display: grid; gap: 0.35rem; flex: 1 1 18rem; }
 .home-search input {
   min-width: min(100%, 22rem);
   font: inherit;
@@ -892,7 +979,7 @@ button:disabled {
 
 .title-layout {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
   gap: var(--space-xl);
   align-items: start;
   margin-bottom: var(--space-xl);
@@ -967,9 +1054,7 @@ button:disabled {
   margin: 0;
 }
 
-.description {
-  max-width: 40rem;
-}
+.description { max-width: 65ch; }
 
 /* Reader account entry points */
 .eyebrow {
@@ -1030,7 +1115,7 @@ button:disabled {
 .library-items { list-style: none; padding: 0; }
 .library-items li { display: grid; gap: 0.3rem; padding: 0.8rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .account-links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-top: 1.5rem; }
-.sign-in-panel { max-width: 29rem; margin: 3rem auto; padding: 2rem; }
+.sign-in-panel { max-width: 28.5rem; margin: 3rem auto; padding: 2rem; }
 .sign-in-panel .login-form { max-width: none; }
 .sign-in-panel input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 0.3rem; }
 .summary-card:focus-visible, .primary-link:focus-visible, .sign-in-panel input:focus-visible, .sign-in-panel button:focus-visible {
@@ -1113,8 +1198,11 @@ button:disabled {
 .fee-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 .fee-filters button[aria-pressed="true"] { color: white; background: var(--accent); }
 .fee-state--unpaid { background: #fff0e5; color: #9a3412; }
-.fee-state--paid { background: #e8f6ee; color: #166534; }
-.fee-state--cancelled { background: #edf0f4; color: var(--muted); }
+.split-panels > .home-section { margin-top: 0; }
+.library-panel > .login-form { max-width: 40rem; }
+.fee-state--waiting, .fee-state--ready { background: #e7f0f8; color: var(--accent); }
+.fee-state--fulfilled, .fee-state--paid { background: #e8f6ee; color: var(--success); }
+.fee-state--expired, .fee-state--cancelled { background: #edf0f4; color: var(--muted); }
 .account-table-wrap { overflow-x: auto; }
 .renewal-reason, .renewal-feedback { display: block; margin-top: 0.4rem; min-width: 8rem; max-width: 16rem; }
 [data-loan-row]:target { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1177,7 +1265,7 @@ button:disabled {
 .review-list { display: grid; gap: 1rem; margin-top: 1rem; }
 .review-list [hidden] { display: none; }
 .review-card h2 { margin: 0 0 0.35rem; font-size: 1.15rem; }
-.review-card p { overflow-wrap: anywhere; }
+.review-card [data-review-comment] { max-width: 72ch; }
 .review-meta { color: var(--muted); font-size: 0.92rem; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: center; }
 .review-actions form { margin: 0; }

@@ -79,7 +79,7 @@
                 <a href="{{ url_for('account.fees') }}">See charges and payment guidance</a></li>
             {% endif %}
             {% if not (s.overdue or s.ready or s.due_soon or s.unpaid_count) %}
-              <li>You're all caught up. No urgent account actions right now. <a href="{{ url_for('catalogue.index') }}">Find your next book</a></li>
+              <li>No items need attention.</li>
             {% endif %}
           </ul>
           <a href="{{ url_for('account.notices') }}">Read your library notices</a>

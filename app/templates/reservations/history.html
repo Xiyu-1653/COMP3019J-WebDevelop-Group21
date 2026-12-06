@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Reservation management · Know Book{% endblock %}
 {% block content %}
-  <h1>Reservation management</h1>
-  <p>Showing up to {{ limit }} records, oldest first.</p>
+  <header class="page-heading">
+    <div>
+      <h1>Reservation management</h1>
+    </div>
+  </header>
 
   {% if error %}
     <p class="flash">{{ error }}</p>
@@ -46,7 +49,7 @@
         <tr>
           <td>{{ row.row_number }}</td>
           <td>{{ row.reservation_id }}</td>
-          <td>{{ row.status|capitalize }}</td>
+          <td><span class="fee-state fee-state--{{ row.status }}">{{ row.status|capitalize }}</span></td>
           <td>{{ row.username }}</td>
           <td>{{ row.title }}</td>
           <td>{{ row.reserved_at }}</td>
@@ -57,5 +60,5 @@
         <tr><td colspan="8">No reservation records match your filters.</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 {% endblock %}

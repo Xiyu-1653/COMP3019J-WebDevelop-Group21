@@ -4,6 +4,7 @@
   <h1>Inventory</h1>
   {% if error %}<p class="flash">{{ error }}</p>{% endif %}
 
+  <div class="split-panels">
   <section class="home-section">
     <h2>Add a title</h2>
     <form method="post" action="{{ url_for('catalogue.create_title') }}" class="login-form">
@@ -16,7 +17,6 @@
       <label>
         Cover URL
         <input name="cover_url" placeholder="/static/covers/9780132350884.jpg">
-        <small class="hint">Optional. Example: /static/covers/9780132350884.jpg</small>
       </label>
       <label class="check"><input type="checkbox" name="has_digital_version" value="1"> Has digital version</label>
       <button type="submit">Add title</button>
@@ -29,13 +29,11 @@
       <label>
         Title
         <input name="title" value="{{ copy_title }}" required list="title-options" placeholder="Clean Code">
-        <small class="hint">Must match an existing title.</small>
       </label>
       <datalist id="title-options">{% for t in titles %}<option value="{{ t.title }}">{% endfor %}</datalist>
       <label>
         Barcode
         <input name="barcode" value="{{ copy_barcode }}" placeholder="KB-0228">
-        <small class="hint">Leave blank to assign the next barcode.</small>
       </label>
       <label>
         Status
@@ -49,11 +47,11 @@
       <label>
         Location
         <input name="location" id="copy-location" value="{{ copy_location }}" placeholder="A-01-01">
-        <small class="hint">Example: A-01-01. Filled in for damaged, lost, or under repair.</small>
       </label>
       <button type="submit">Register copy</button>
     </form>
   </section>
+  </div>
 
   <section class="home-section">
     <h2>Titles ({{ titles|length }})</h2>
@@ -76,7 +74,7 @@
           <tr><td colspan="6">No titles in the catalogue.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </section>
   <script src="{{ url_for('static', filename='catalogue.js') }}" defer></script>
 {% endblock %}

@@ -1,20 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Reservation update · Know Book{% endblock %}
 {% block content %}
-  <p><a href="{{ url_for('account.notices') }}">← Your notices</a></p>
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('account.dashboard') }}">My Library</a>
+    <span aria-hidden="true">/</span>
+    <a href="{{ url_for('account.notices') }}">Notices</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">Reservation details</span>
+  </nav>
   {% if notice %}
-    <section class="library-panel">
-      <p class="eyebrow">Current reservation status</p>
-      <h1>{{ notice.title }}</h1>
-      <p>Reservation #{{ notice.reservation_id }}</p>
-      {% include 'account/_reservation_status.html' %}
-      <p class="hint">Original notice: {{ notice.message }}</p>
-      <div class="account-links">
-        <a href="{{ url_for('reservations.my_reservations') }}">Manage my reservations</a>
-        <a href="{{ url_for('catalogue.title_detail', title_id=notice.title_id) }}">Book details</a>
-        {% if notice.current_status == 'fulfilled' %}<a href="{{ url_for('account.loans') }}">My loans</a>{% endif %}
+    <header class="page-heading">
+      <div>
+        <h1>{{ notice.title }}</h1>
+        <p class="hint">Reservation #{{ notice.reservation_id }}</p>
       </div>
-    </section>
+    </header>
+    <div class="detail-grid">
+      <section class="library-panel">
+        <h2>Current status</h2>
+        {% include 'account/_reservation_status.html' %}
+      </section>
+      <section class="library-panel">
+        <h2>Original notice</h2>
+        <p>{{ notice.message }}</p>
+        <div class="account-links">
+          <a href="{{ url_for('reservations.my_reservations') }}">Manage my reservations</a>
+          <a href="{{ url_for('catalogue.title_detail', title_id=notice.title_id) }}">Book details</a>
+          {% if notice.current_status == 'fulfilled' %}<a href="{{ url_for('account.loans') }}">My loans</a>{% endif %}
+        </div>
+      </section>
+    </div>
   {% else %}
     <p class="flash" role="alert">Reservation details are temporarily unavailable. Please try again later.</p>
   {% endif %}
