@@ -2,36 +2,35 @@
 {% block title %}{% if title %}{{ title.title }}{% else %}Title not found{% endif %} · Know Book{% endblock %}
 {% block content %}
   {% if title %}
-    <h1>{{ title.title }}</h1>
-
-    {% if title.cover_url %}
-      <img class="cover" src="{{ title.cover_url }}" alt="Cover of {{ title.title }}">
-    {% else %}
-      <div class="cover cover--placeholder" aria-hidden="true">No cover</div>
-    {% endif %}
-
-    <dl class="title-meta">
-      <dt>Author</dt><dd>{{ title.author }}</dd>
-      <dt>ISBN</dt><dd>{{ title.isbn }}</dd>
-      <dt>Category</dt><dd>{{ title.category }}</dd>
-      <dt>Digital version</dt><dd>{{ 'Available' if title.has_digital_version else 'Not available' }}</dd>
-      <dt>Physical copies</dt>
-      <dd>{{ title.total_copies }} total · {{ title.available_copies }} available</dd>
-    </dl>
-
-    <p class="description">{{ title.description or "No description." }}</p>
-    <p><a href="{{ url_for('reviews.title_reviews', title_id=title.title_id) }}">Reviews of this book</a></p>
-
-    {% if current_user and current_user.role == 'reader' %}
-      <p><a href="{{ url_for('account.loans') }}">View My loans</a></p>
-      <form class="inline-form reserve-form" method="post"
-            action="{{ url_for('reservations.place_hold', title_id=title.title_id) }}">
-        <button type="submit">Reserve this title</button>
-        <span class="module-label">Join the queue; we will message you when a copy is ready.</span>
-      </form>
-    {% endif %}
+    <div class="title-layout">
+      {% if title.cover_url %}
+        <img class="cover" src="{{ title.cover_url }}" alt="Cover of {{ title.title }}">
+      {% else %}
+        <div class="cover cover--placeholder" aria-hidden="true">No cover</div>
+      {% endif %}
+      <div>
+        <h1>{{ title.title }}</h1>
+        <dl class="title-meta">
+          <dt>Author</dt><dd>{{ title.author }}</dd>
+          <dt>ISBN</dt><dd>{{ title.isbn }}</dd>
+          <dt>Category</dt><dd>{{ title.category }}</dd>
+          <dt>Digital version</dt><dd>{{ 'Available' if title.has_digital_version else 'Not available' }}</dd>
+          <dt>Physical copies</dt>
+          <dd>{{ title.total_copies }} total · {{ title.available_copies }} available</dd>
+        </dl>
+        <p class="description">{{ title.description or "No description." }}</p>
+        <p><a href="{{ url_for('reviews.title_reviews', title_id=title.title_id) }}">Reviews of this book</a></p>
+        {% if current_user and current_user.role == 'reader' %}
+          <p><a href="{{ url_for('account.loans') }}">View My loans</a></p>
+          <form class="inline-form reserve-form" method="post"
+                action="{{ url_for('reservations.place_hold', title_id=title.title_id) }}">
+            <button type="submit" class="button-primary">Reserve this title</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
     <h2>Physical copies</h2>
-    <table class="data">
+    <div class="table-container"><table class="data">
       <thead>
         <tr>
           <th>Copy ID</th><th>Barcode</th><th>Status</th><th>Location</th>

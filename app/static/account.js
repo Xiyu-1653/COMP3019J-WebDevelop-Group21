@@ -15,22 +15,21 @@
     }
   }
 
-  let unreadTask = null;
+  let unreadGeneration = 0;
 
   function refreshCount() {
-    if (unreadTask) return unreadTask;
-    unreadTask = loadUnreadCount().finally(() => {
-      unreadTask = null;
-    });
-    return unreadTask;
+    return loadUnreadCount();
   }
 
   async function loadUnreadCount() {
     if (!countUrl) return;
+    const generation = ++unreadGeneration;
     try {
       const response = await fetch(countUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (generation !== unreadGeneration) return;
       if (!response.ok) throw new Error('Count unavailable');
       const data = await response.json();
+      if (generation !== unreadGeneration) return;
       document.querySelectorAll('[data-unread-count]').forEach(badge => {
         badge.hidden = data.unread === 0;
         badge.textContent = String(data.unread);
@@ -38,6 +37,7 @@
       });
       document.querySelectorAll('[data-unread-total]').forEach(node => { node.textContent = String(data.unread); });
     } catch (_) {
+      if (generation !== unreadGeneration) return;
       document.querySelectorAll('[data-unread-count]').forEach(badge => {
         badge.hidden = false;
         badge.textContent = '?';

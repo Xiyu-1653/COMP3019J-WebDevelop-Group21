@@ -1,16 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Account settings · Know Book{% endblock %}
 {% block content %}
-  {% if current_user.role == 'reader' %}
-    <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
-  {% else %}
-    <p><a href="{{ url_for('desk.index') }}">← Desk</a></p>
-  {% endif %}
   <div class="library-heading">
     <div>
-      <p class="eyebrow">Your account</p>
       <h1>Account settings</h1>
-      <p class="module-label">Details of the account you are signed in with.</p>
     </div>
   </div>
   {% if profile is none %}
@@ -28,9 +21,11 @@
         {% endif %}
         <dt>Account created</dt><dd>{{ profile.created_at }}</dd>
       </dl>
+    </section>
+    <section class="library-panel">
       <h2>Change password</h2>
       {% if form_error %}<p class="flash" role="alert">{{ form_error }}</p>{% endif %}
-      <p class="hint">Use 8 to 1024 characters. This browser stays signed in after the password is updated.</p>
+      <p class="hint">Use 8 to 1024 characters. You stay signed in after the change.</p>
       <form class="account-form" method="post" action="{{ url_for('account.change_password') }}" data-password-form>
         <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
         <label>

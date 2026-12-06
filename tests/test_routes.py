@@ -149,7 +149,7 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.auth.unread_count',return_value=2):
             response=self.client.get('/my/loans')
         self.assertEqual(response.status_code,200)
-        for text in [b'user-menu has-unread',b'Messages',b'unread-dot--user',b'unread-dot--inbox']:
+        for text in [b'notice-bell', b'data-unread-count', b'>2<', b'Account settings']:
             self.assertIn(text,response.data)
         self.assertIn(b'action="/logout"',response.data)
 

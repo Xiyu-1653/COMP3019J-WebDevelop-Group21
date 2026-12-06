@@ -12,7 +12,7 @@
     <label>
       Cover URL
       <input name="cover_url" value="{{ title.cover_url or '' }}" placeholder="/static/covers/9780132350884.jpg">
-      <small class="hint">Name the file by its ISBN, e.g. /static/covers/9780132350884.jpg. Leave blank for a no-cover placeholder.</small>
+      <small class="hint">Optional. Example: /static/covers/9780132350884.jpg</small>
     </label>
     <label class="check"><input type="checkbox" name="has_digital_version" value="1" {{ 'checked' if title.has_digital_version }}> Has digital version</label>
     <button type="submit">Save changes</button>

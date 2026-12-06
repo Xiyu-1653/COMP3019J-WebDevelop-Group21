@@ -13,7 +13,7 @@
 {% if query %}
 <h2>Search results</h2>
 {% if truncated %}<p>Showing the first 50 copies. Refine your search for more specific results.</p>{% endif %}
-<table class="data">
+<div class="table-container"><table class="data">
 <thead><tr><th>Book</th><th>Author</th><th>Barcode</th><th>Location</th><th>Status</th><th>Borrow</th></tr></thead>
 <tbody>
 {% for copy in copies %}
@@ -25,10 +25,10 @@
 </form></td></tr>
 {% else %}<tr><td colspan="6">No copies found.</td></tr>{% endfor %}
 </tbody></table>
-<p>Availability is checked again when you borrow. Check My reservations for collection deadlines, then ask a librarian to confirm collection.</p>
+<p>Availability is checked again when you borrow. Reserved copies are collected at the desk.</p>
 {% endif %}
 <h2>My active loans</h2>
-<table class="data">
+<div class="table-container"><table class="data">
 <thead><tr><th>Book</th><th>Barcode</th><th>Borrowed</th><th>Due date</th><th>Return</th></tr></thead>
 <tbody>
 {% for loan in loans %}

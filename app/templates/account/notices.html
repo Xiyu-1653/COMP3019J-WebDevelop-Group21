@@ -1,9 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Notices · Know Book{% endblock %}
 {% block content %}
-  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
   <div class="library-heading">
-    <div><h1>Your notices</h1><p class="hint">Messages about your reservations, with their current status.</p></div>
+    <div><h1>Your notices</h1></div>
     {% if data and data.unread %}
       <form method="post" action="{{ url_for('account.mark_all_notices_read') }}" data-notice-form data-read-all>
         <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">

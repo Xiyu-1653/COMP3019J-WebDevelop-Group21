@@ -2,8 +2,7 @@
 {% block title %}My loans · Know Book{% endblock %}
 {% block content %}
   <h1>My loans</h1>
-  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
-  <p>You can renew a current loan once, before it is overdue, if nobody is waiting for the title. Loan periods match the desk: 14 days for undergraduates, 30 for postgraduates and 60 for teaching staff.</p>
+  <p>A current loan can be renewed once, before it is overdue, if nobody is waiting. Undergraduates borrow for 14 days, postgraduates for 30, and teaching staff for 60.</p>
   <p><a href="{{ url_for('account.fees') }}">Fee history</a></p>
   {% if error %}
     <p class="flash">Could not load your loans: {{ error }}</p>

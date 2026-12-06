@@ -2,13 +2,7 @@
 {% block title %}Reservation management · Know Book{% endblock %}
 {% block content %}
   <h1>Reservation management</h1>
-  <p class="module-label">Librarian view · Reservation &amp; Inventory Management</p>
-
-  <h2>Reservation history</h2>
-  <p>All reservation records, oldest first. Showing up to {{ limit }} records.</p>
-  <p class="module-label">
-    No. restarts at 1 for the current filters. Reservation ID is the database ID and never renumbers.
-  </p>
+  <p>Showing up to {{ limit }} records, oldest first.</p>
 
   {% if error %}
     <p class="flash">{{ error }}</p>
@@ -40,7 +34,7 @@
     {% endif %}
   </form>
 
-  <table class="data">
+  <div class="table-container"><table class="data">
     <thead>
       <tr>
         <th>No.</th><th>Reservation ID</th><th>Status</th><th>Reader</th><th>Book</th>

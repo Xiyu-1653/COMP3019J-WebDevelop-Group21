@@ -30,7 +30,6 @@
         <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
         <input type="hidden" name="return_to" value="title">
         {{ review_fields(draft_rating|default('', true), draft_comment|default('', true)) }}
-        <p class="hint">Comments are optional and can be up to 1000 characters. You can submit this form without JavaScript.</p>
         <p class="hint" data-review-status role="status" aria-live="polite"></p>
         <button type="submit">Publish review</button>
       </form>

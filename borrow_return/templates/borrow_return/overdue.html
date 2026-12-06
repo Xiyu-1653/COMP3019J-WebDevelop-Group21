@@ -2,13 +2,13 @@
 {% block title %}Overdue and fees · Know Book{% endblock %}
 {% block content %}
   <h1>Overdue and fees</h1>
-  <p>Each overdue loan receives one fixed charge using the configured overdue fee amount. Repeated checks preserve existing charges.</p>
+  <p>Each overdue loan is charged once. Running this again does not add another charge.</p>
   <form method="post" action="{{ url_for('desk.generate_fees') }}" class="login-form">
     <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     <button type="submit">Generate overdue fees</button>
   </form>
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  <table class="data">
+  <div class="table-container"><table class="data">
     <thead><tr><th>Reader</th><th>Book</th><th>Barcode</th><th>Due</th><th>Returned</th><th>Amount</th><th>Fee status</th><th>Offline payment</th></tr></thead>
     <tbody>
       {% for loan in loans %}

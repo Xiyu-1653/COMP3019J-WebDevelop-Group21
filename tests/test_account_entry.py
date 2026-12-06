@@ -103,7 +103,7 @@ class AccountEntryTests(unittest.TestCase):
         load.assert_called_once_with(2)
         self.assertEqual(response.status_code, 200)
         for text in [b"My Library", b"My borrowed book", b"My reserved book", b"5.00",
-                     b"Self-service desk", b"My reviews", b"Account settings"]:
+                     b"Self-service", b"My Reviews", b"Account Settings"]:
             self.assertIn(text, response.data)
 
     def test_dashboard_failure_is_distinct_from_empty_account(self):

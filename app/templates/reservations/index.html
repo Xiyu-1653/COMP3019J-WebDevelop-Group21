@@ -8,7 +8,6 @@
               aria-pressed="false" title="Manage reservations">Management</button>
     {% endif %}
   </div>
-  <p class="module-label">Reservation &amp; Inventory Management</p>
   {% if error %}
     <p class="flash">{{ error }}</p>
   {% endif %}
@@ -16,7 +15,7 @@
   <form id="reservation-cancel-form" method="post"
         action="{{ url_for('reservations.cancel_selected') }}">
     <div id="reservation-list" class="reservation-list">
-      <table class="data">
+      <div class="table-container"><table class="data">
         <thead>
           <tr>
             <th class="select-col">Select</th>
@@ -64,10 +63,7 @@
   {% if expired_rows %}
     <section class="expired-reservations" aria-labelledby="expired-reservations-heading">
       <h2 id="expired-reservations-heading">Expired reservations</h2>
-      <p class="module-label">
-        Reservations that passed their collection deadline are collected here.
-      </p>
-      <table class="data">
+      <div class="table-container"><table class="data">
         <thead>
           <tr>
             <th>Book</th>
