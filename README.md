@@ -124,6 +124,15 @@ Account regression tests (no database writes):
 ```powershell
 python -m unittest tests.test_account tests.test_account_entry tests.test_account_interactions tests.test_routes tests.test_reviews tests.test_account_settings -v
 python -m unittest discover -s tests -v
+
+Real MySQL contention tests for accounts are off unless both of these are set,
+and the URL must name a different database from the demo `knowbook` database:
+
+```powershell
+$env:RUN_ACCOUNT_DB_TESTS = "1"
+$env:ACCOUNT_TEST_DATABASE_URL = "mysql+pymysql://USER:PASSWORD@127.0.0.1:3306/knowbook_account_test"
+python -m unittest tests.test_account_concurrency -v
+```
 ```
 
 ## Connect a feature branch to main
