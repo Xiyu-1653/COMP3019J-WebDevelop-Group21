@@ -246,13 +246,19 @@ class RouteTests(unittest.TestCase):
             )
         load.assert_not_called()
 
-    def test_expired_reservations_are_collected_in_separate_module(self):
+    def test_processed_reservations_are_separated_from_active(self):
         self.login_session()
         rows=[
-            {'reservation_id':1,'title_id':2,'title':'Active Book','author':'A',
+            {'reservation_id':1,'title_id':2,'title':'Waiting Book','author':'A',
              'status':'waiting','reserved_at':'2026-12-01','collect_deadline':None,'queue_position':1},
-            {'reservation_id':2,'title_id':3,'title':'Expired Book','author':'B',
-             'status':'expired','reserved_at':'2026-11-01','collect_deadline':None,'queue_position':None},
+            {'reservation_id':2,'title_id':3,'title':'Ready Book','author':'B',
+             'status':'ready','reserved_at':'2026-12-02','collect_deadline':'2026-12-05','queue_position':None},
+            {'reservation_id':3,'title_id':4,'title':'Fulfilled Book','author':'C',
+             'status':'fulfilled','reserved_at':'2026-11-03','collect_deadline':None,'queue_position':None},
+            {'reservation_id':4,'title_id':5,'title':'Cancelled Book','author':'D',
+             'status':'cancelled','reserved_at':'2026-11-04','collect_deadline':None,'queue_position':None},
+            {'reservation_id':5,'title_id':6,'title':'Expired Book','author':'E',
+             'status':'expired','reserved_at':'2026-11-05','collect_deadline':None,'queue_position':None},
         ]
         connection=MagicMock()
         connection.__enter__.return_value=connection
@@ -265,10 +271,12 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         self.assertIn(b'name="csrf_token"',response.data)
         body=response.data.decode()
-        main_part,expired_part=body.split('Expired reservations',1)
-        self.assertIn('Active Book',main_part)
-        self.assertNotIn('Expired Book',main_part)
-        self.assertIn('Expired Book',expired_part)
+        main_part,processed_part=body.split('Processed reservations',1)
+        self.assertIn('Waiting Book',main_part)
+        self.assertIn('Ready Book',main_part)
+        for title in ['Fulfilled Book','Cancelled Book','Expired Book']:
+            self.assertNotIn(title,main_part)
+            self.assertIn(title,processed_part)
 
 
 class CatalogueRouteTests(unittest.TestCase):

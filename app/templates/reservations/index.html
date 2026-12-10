@@ -62,11 +62,11 @@
     </div>
   </form>
 
-  {% if expired_rows %}
-    <section class="expired-reservations" aria-labelledby="expired-reservations-heading">
-      <h2 id="expired-reservations-heading">Expired reservations</h2>
+  {% if processed_rows %}
+    <section class="processed-reservations" aria-labelledby="processed-reservations-heading">
+      <h2 id="processed-reservations-heading">Processed reservations</h2>
       <p class="module-label">
-        Reservations that passed their collection deadline are collected here.
+        Collected, cancelled and expired reservations are kept here.
       </p>
       <table class="data">
         <thead>
@@ -77,7 +77,7 @@
           </tr>
         </thead>
         <tbody>
-          {% for row in expired_rows %}
+          {% for row in processed_rows %}
             <tr>
               <td>{{ row.title }}<br>{{ row.author }}</td>
               <td>{{ row.reserved_at }}</td>

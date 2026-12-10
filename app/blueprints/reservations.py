@@ -50,16 +50,20 @@ def my_reservations():
     except Exception as exc:
         error = str(exc)
 
-    expired_rows = [row for row in reservation_rows if row["status"] == "expired"]
-    reservation_rows = [row for row in reservation_rows if row["status"] != "expired"]
+    processed_rows = [
+        row for row in reservation_rows
+        if row["status"] in ("fulfilled", "cancelled", "expired")
+    ]
+    reservation_rows = [
+        row for row in reservation_rows
+        if row["status"] in ("waiting", "ready")
+    ]
 
-    has_active = any(
-        row["status"] in ("waiting", "ready") for row in reservation_rows
-    )
+    has_active = bool(reservation_rows)
     return render_template(
         "reservations/index.html",
         reservation_rows=reservation_rows,
-        expired_rows=expired_rows,
+        processed_rows=processed_rows,
         has_active=has_active,
         error=error,
     )
