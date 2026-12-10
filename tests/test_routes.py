@@ -138,8 +138,8 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.reservations.load_reservations',
                    return_value={'connect':MagicMock(return_value=connection),
                                  'collection':service}):
-            response=self.client.post('/reservations/cancel',
-                                      data={'reservation_ids':['1','2']})
+            response=self.post_auth('/reservations/cancel',
+                                    data={'reservation_ids':['1','2']})
         self.assertEqual(response.status_code,302)
         self.assertEqual(service.cancel_reservation.call_count,2)
         connection.commit.assert_called_once()
@@ -164,7 +164,7 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.reservations.load_reservations',
                    return_value={'connect':MagicMock(return_value=connection),
                                  'queue':queue_service,'allocation':allocation}):
-            response=self.client.post('/title/2/reserve')
+            response=self.post_auth('/title/2/reserve')
         self.assertEqual(response.status_code,302)
         self.assertTrue(response.location.endswith('/my/reservations'))
         queue_service.create_reservation.assert_called_once_with(cursor,2,2)
@@ -181,10 +181,24 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.reservations.load_reservations',
                    return_value={'connect':MagicMock(return_value=connection),
                                  'queue':queue_service,'allocation':MagicMock()}):
-            response=self.client.post('/title/2/reserve')
+            response=self.post_auth('/title/2/reserve')
         self.assertEqual(response.status_code,302)
         self.assertTrue(response.location.endswith('/my/reservations'))
         queue_service.create_reservation.assert_not_called()
+
+    def test_reservation_writes_require_csrf(self):
+        self.login_session()
+        with patch('app.blueprints.reservations.load_reservations') as load:
+            self.assertEqual(self.client.post('/title/2/reserve').status_code,400)
+            self.assertEqual(
+                self.client.post('/reservations/cancel',
+                                 data={'reservation_ids':['1']}).status_code,
+                400,
+            )
+            self.assertEqual(
+                self.client.post('/reservations/1/cancel').status_code,400
+            )
+        load.assert_not_called()
 
     def test_expired_reservations_are_collected_in_separate_module(self):
         self.login_session()
@@ -203,6 +217,7 @@ class RouteTests(unittest.TestCase):
                                  'expiration':MagicMock(),'queue':queue_service}):
             response=self.client.get('/my/reservations')
         self.assertEqual(response.status_code,200)
+        self.assertIn(b'name="csrf_token"',response.data)
         body=response.data.decode()
         main_part,expired_part=body.split('Expired reservations',1)
         self.assertIn('Active Book',main_part)

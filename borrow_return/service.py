@@ -169,6 +169,18 @@ def return_copy(barcode, reader_id=None, loan_id=None):
     return reservation_id
 
 
+def _ready_reservation(cursor, copy_id, reader_id):
+    """Return this reader's ready reservation for a reserved copy, if any."""
+    cursor.execute(
+        "SELECT reservation_id FROM reservation "
+        "WHERE allocated_copy_id = %s AND reader_id = %s "
+        "AND status = 'ready' AND collect_deadline > NOW() FOR UPDATE",
+        (copy_id, reader_id),
+    )
+    row = cursor.fetchone()
+    return row["reservation_id"] if row else None
+
+
 def _issue_loan(cursor, reader_id, librarian_id, copy, required_status="available"):
     cursor.execute(
         "SELECT reader_category FROM user "
@@ -178,7 +190,15 @@ def _issue_loan(cursor, reader_id, librarian_id, copy, required_status="availabl
     reader = cursor.fetchone()
     if reader is None:
         raise DeskError("Please select a valid reader.")
-    if copy["status"] != required_status:
+
+    # A reserved copy can be issued through the normal borrow flow when it is
+    # this reader's own ready reservation. The loan is the pickup record, so
+    # the reservation is completed after the loan is inserted.
+    reservation_id = None
+    if copy["status"] == "reserved" and required_status == "available":
+        reservation_id = _ready_reservation(cursor, copy["copy_id"], reader_id)
+
+    if copy["status"] != required_status and reservation_id is None:
         raise DeskError("This item is currently unavailable for checkout.")
 
     cursor.execute(
@@ -220,6 +240,12 @@ def _issue_loan(cursor, reader_id, librarian_id, copy, required_status="availabl
         "UPDATE copy SET status = 'borrowed' WHERE copy_id = %s",
         (copy["copy_id"],),
     )
+    if reservation_id is not None:
+        cursor.execute(
+            "UPDATE reservation SET status = 'fulfilled', allocated_copy_id = NULL, "
+            "collect_deadline = NULL WHERE reservation_id = %s",
+            (reservation_id,),
+        )
     return loan_id
 
 

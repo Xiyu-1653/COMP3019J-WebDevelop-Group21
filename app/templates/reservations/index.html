@@ -15,6 +15,7 @@
 
   <form id="reservation-cancel-form" method="post"
         action="{{ url_for('reservations.cancel_selected') }}">
+    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     <div id="reservation-list" class="reservation-list">
       <table class="data">
         <thead>

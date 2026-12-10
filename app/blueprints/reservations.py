@@ -12,6 +12,7 @@ from flask import (
 
 from app.blueprints.auth import librarian_required, login_required, role_required
 from app.integrations import load_reservations
+from app.security import csrf_is_valid, reject_csrf
 
 reservations_bp = Blueprint("reservations", __name__)
 
@@ -124,6 +125,8 @@ def reservation_history_old():
 @role_required("reader")
 def place_hold(title_id):
     """Put the signed-in reader at the back of a title's FIFO queue."""
+    if not csrf_is_valid():
+        return reject_csrf()
     reservations = load_reservations()
     if reservations is None:
         flash("Placing a reservation is not implemented yet.")
@@ -210,6 +213,8 @@ def _cancel_reservations(reservation_ids):
 @reservations_bp.post("/reservations/cancel")
 @login_required
 def cancel_selected():
+    if not csrf_is_valid():
+        return reject_csrf()
     raw_ids = request.form.getlist("reservation_ids")
     reservation_ids = []
     for value in raw_ids:
@@ -227,6 +232,8 @@ def cancel_selected():
 @reservations_bp.post("/reservations/<int:reservation_id>/cancel")
 @login_required
 def cancel(reservation_id):
+    if not csrf_is_valid():
+        return reject_csrf()
     _cancel_reservations([reservation_id])
     return redirect(url_for("reservations.my_reservations"))
 
@@ -234,7 +241,6 @@ def cancel(reservation_id):
 @reservations_bp.post("/desk/collect")
 @librarian_required
 def collect():
-    from app.security import csrf_is_valid, reject_csrf
     from borrow_return.collection import collect as collect_copy
     from borrow_return.service import DeskError
 
