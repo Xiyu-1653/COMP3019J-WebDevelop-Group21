@@ -17,9 +17,9 @@ from flask import (
 )
 from werkzeug.security import check_password_hash
 
-from app.account_notices import unread_count
+from app.services.account_notices import unread_count
 from app.security import CSRF_MESSAGE, account_csrf_token, csrf_is_valid, reject_csrf
-from common.db import connect
+from app.db import connect
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -109,11 +109,13 @@ def inject_csrf_token():
 def inject_current_user():
     if not session.get("user_id"):
         return {"current_user": None, "unread_notifications": 0}
-    try:
-        unread = unread_count(session["user_id"])
-    except Exception:
-        # The account menu must still render when the database is unavailable.
-        unread = 0
+    unread = 0
+    if session.get("role") == "reader":
+        try:
+            unread = unread_count(session["user_id"])
+        except Exception:
+            # The header must still render when the notice count cannot be read.
+            unread = 0
     return {
         "current_user": {
             "user_id": session.get("user_id"),

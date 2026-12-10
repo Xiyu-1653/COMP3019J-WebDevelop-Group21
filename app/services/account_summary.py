@@ -1,0 +1,60 @@
+"""Read-only reader overview; all deadlines use the database clock."""
+
+from app.db import connect
+
+
+def load_reader_dashboard(reader_id):
+    """Read one reader's summary and bounded action lists in one transaction.
+
+    Expired ready reservations are excluded without modifying queue state.
+    Reservation transitions remain the reservation module's responsibility.
+    """
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT COUNT(*) AS on_loan,
+                   COALESCE(SUM(due_at <= NOW()), 0) AS overdue,
+                   COALESCE(SUM(due_at > NOW() AND
+                       due_at <= DATE_ADD(NOW(), INTERVAL 3 DAY)), 0) AS due_soon
+            FROM loan WHERE reader_id = %s AND returned_at IS NULL
+            """, (reader_id,),
+        )
+        summary = dict(cursor.fetchone())
+        cursor.execute(
+            """
+            SELECT COALESCE(SUM(status = 'waiting'), 0) AS waiting,
+                   COALESCE(SUM(status = 'ready' AND collect_deadline > NOW()), 0) AS ready
+            FROM reservation WHERE reader_id = %s
+            """, (reader_id,),
+        )
+        summary.update(cursor.fetchone())
+        cursor.execute(
+            """
+            SELECT COUNT(*) AS unpaid_count, COALESCE(SUM(f.amount), 0) AS unpaid_amount
+            FROM fee AS f JOIN loan AS l USING (loan_id)
+            WHERE l.reader_id = %s AND f.status = 'unpaid'
+            """, (reader_id,),
+        )
+        summary.update(cursor.fetchone())
+        cursor.execute(
+            """
+            SELECT l.loan_id, l.due_at, (l.due_at <= NOW()) AS overdue,
+                   (l.due_at > NOW() AND l.due_at <= DATE_ADD(NOW(), INTERVAL 3 DAY)) AS due_soon,
+                   t.title_id, t.title
+            FROM loan AS l JOIN copy AS c USING (copy_id)
+            JOIN title AS t USING (title_id)
+            WHERE l.reader_id = %s AND l.returned_at IS NULL
+            ORDER BY l.due_at, l.loan_id LIMIT 5
+            """, (reader_id,),
+        )
+        loans = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT r.reservation_id, r.collect_deadline, t.title_id, t.title
+            FROM reservation AS r JOIN title AS t USING (title_id)
+            WHERE r.reader_id = %s AND r.status = 'ready' AND r.collect_deadline > NOW()
+            ORDER BY r.collect_deadline, r.reservation_id LIMIT 5
+            """, (reader_id,),
+        )
+        ready = cursor.fetchall()
+    return {"summary": summary, "loans": loans, "ready": ready}

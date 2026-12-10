@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from app import create_app
-from borrow_return import collection, fees, service
+from app.services import circulation_collection as collection, circulation_fees as fees, circulation_service as service
 
 
 class CollectionTests(unittest.TestCase):
@@ -97,7 +97,7 @@ class CirculationActionRoutes(unittest.TestCase):
 
     def test_collection_ignores_forged_staff_identity_and_period(self):
         self.sign_in()
-        with patch('borrow_return.collection.collect') as collect:
+        with patch('app.services.circulation_collection.collect') as collect:
             response = self.client.post('/desk/collect', data={
                 'csrf_token': 'token', 'reservation_id': '7', 'librarian_id': '999', 'loan_days': '999',
             })
@@ -106,7 +106,7 @@ class CirculationActionRoutes(unittest.TestCase):
 
     def test_new_actions_reject_missing_csrf_before_service(self):
         self.sign_in()
-        with patch('borrow_return.collection.collect') as collect, patch('borrow_return.fees.record_payment') as pay:
+        with patch('app.services.circulation_collection.collect') as collect, patch('app.services.circulation_fees.record_payment') as pay:
             self.assertEqual(self.client.post('/desk/collect', data={'reservation_id': 7}).status_code, 400)
             self.assertEqual(self.client.post('/fees/1/pay').status_code, 400)
         collect.assert_not_called()
@@ -114,7 +114,7 @@ class CirculationActionRoutes(unittest.TestCase):
 
     def test_reader_cannot_confirm_collection_or_payment(self):
         self.sign_in('reader')
-        with patch('borrow_return.collection.collect') as collect, patch('borrow_return.fees.record_payment') as pay:
+        with patch('app.services.circulation_collection.collect') as collect, patch('app.services.circulation_fees.record_payment') as pay:
             for path in ['/desk/collect', '/fees/1/pay']:
                 self.assertEqual(self.client.post(path, data={'csrf_token': 'token'}).status_code, 302)
         collect.assert_not_called()
@@ -122,7 +122,7 @@ class CirculationActionRoutes(unittest.TestCase):
 
     def test_payment_route_uses_session_staff_identity(self):
         self.sign_in()
-        with patch('borrow_return.fees.record_payment', return_value=True) as pay:
+        with patch('app.services.circulation_fees.record_payment', return_value=True) as pay:
             response = self.client.post('/fees/1/pay', data={'csrf_token': 'token', 'librarian_id': 999})
         self.assertEqual(response.status_code, 302)
         pay.assert_called_once_with(1, 9)

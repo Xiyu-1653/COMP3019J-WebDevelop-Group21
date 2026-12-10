@@ -10,9 +10,8 @@
     <p><a href="{{ url_for('catalogue.title_detail', title_id=data.title.title_id) }}">← {{ data.title.title }}</a></p>
     <div class="library-heading">
       <div>
-        <p class="eyebrow">Reader reviews</p>
         <h1>{{ data.title.title }}</h1>
-        <p class="module-label">{{ data.title.author }}</p>
+        <p>{{ data.title.author }}</p>
       </div>
     </div>
     <p data-review-summary>
@@ -30,12 +29,9 @@
         <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
         <input type="hidden" name="return_to" value="title">
         {{ review_fields(draft_rating|default('', true), draft_comment|default('', true)) }}
-        <p class="hint">Comments are optional and can be up to 1000 characters. You can submit this form without JavaScript.</p>
         <p class="hint" data-review-status role="status" aria-live="polite"></p>
         <button type="submit">Publish review</button>
       </form>
-    {% elif current_user.role == 'reader' %}
-      <p class="hint">You have already reviewed this book. Edit your review below.</p>
     {% endif %}
     <div class="review-list" data-review-list data-return-to="title"
          data-edit-url="{{ url_for('reviews.edit_review', review_id=0) }}"

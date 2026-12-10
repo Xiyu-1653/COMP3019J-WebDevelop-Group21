@@ -23,8 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from common.db import connect  # noqa: E402
-from reservation_management.expiration import (  # noqa: E402
+from app.db import connect  # noqa: E402
+from app.services.reservation_expiration import (  # noqa: E402
     process_expired_reservations,
     send_collection_reminders,
 )

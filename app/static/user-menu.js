@@ -16,41 +16,9 @@
       panel.hidden = !open;
     }
 
-    function refreshUnread() {
-      var url = menu.dataset.unreadUrl;
-      if (!url || typeof window.fetch !== 'function') {
-        return;
-      }
-      window.fetch(url, {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-        cache: 'no-store'
-      }).then(function (response) {
-        return response.ok ? response.json() : null;
-      }).then(function (data) {
-        if (data && typeof data.unread === 'number') {
-          menu.classList.toggle('has-unread', data.unread > 0);
-        }
-      }).catch(function () {
-        // Keep the server-rendered indicator if the refresh fails.
-      });
-    }
-
     toggle.addEventListener('click', function (event) {
       event.stopPropagation();
-      var opening = panel.hidden;
-      setOpen(opening);
-      if (opening) {
-        refreshUnread();
-      }
-    });
-
-    // The browser may restore this page from its cache (Back button) with an
-    // old red dot. Refresh the count so the indicator matches the server.
-    window.addEventListener('pageshow', function (event) {
-      if (event.persisted) {
-        refreshUnread();
-      }
+      setOpen(panel.hidden);
     });
 
     document.addEventListener('click', function (event) {

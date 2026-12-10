@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 from app import create_app
-from borrow_return import admin, service
+from app.services import circulation_admin as admin, circulation_service as service
 
 
 class AdminDeskTests(unittest.TestCase):

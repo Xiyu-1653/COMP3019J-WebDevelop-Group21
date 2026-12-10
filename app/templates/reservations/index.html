@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% block title %}My reservations · Know Book{% endblock %}
 {% block content %}
-  <div class="reservation-heading">
+  <header class="reservation-heading">
     <h1>My reservations</h1>
     {% if has_active %}
       <button type="button" class="icon-button" id="reservation-edit-toggle"
               aria-pressed="false" title="Manage reservations">Management</button>
     {% endif %}
-  </div>
-  <p class="module-label">Reservation &amp; Inventory Management</p>
+  </header>
   {% if error %}
     <p class="flash">{{ error }}</p>
   {% endif %}
@@ -17,7 +16,7 @@
         action="{{ url_for('reservations.cancel_selected') }}">
     <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     <div id="reservation-list" class="reservation-list">
-      <table class="data">
+      <div class="table-container"><table class="data">
         <thead>
           <tr>
             <th class="select-col">Select</th>
@@ -39,7 +38,7 @@
               </td>
               <td>{{ row.title }}<br>{{ row.author }}</td>
               <td>{{ row.reserved_at }}</td>
-              <td>{{ row.status|capitalize }}</td>
+              <td><span class="fee-state fee-state--{{ row.status }}">{{ row.status|capitalize }}</span></td>
               <td>
                 {% if row.status == 'waiting' %}
                   Position {{ row.queue_position }}
@@ -54,7 +53,7 @@
             <tr><td colspan="5">You have no active reservations.</td></tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
 
       <div class="edit-actions">
         <button type="submit" id="reservation-cancel-button" disabled>Cancel selected</button>
@@ -68,7 +67,7 @@
       <p class="module-label">
         Collected, cancelled and expired reservations are kept here.
       </p>
-      <table class="data">
+      <div class="table-container"><table class="data">
         <thead>
           <tr>
             <th>Book</th>
@@ -81,11 +80,11 @@
             <tr>
               <td>{{ row.title }}<br>{{ row.author }}</td>
               <td>{{ row.reserved_at }}</td>
-              <td>{{ row.status|capitalize }}</td>
+              <td><span class="fee-state fee-state--{{ row.status }}">{{ row.status|capitalize }}</span></td>
             </tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
     </section>
   {% endif %}
 

@@ -2,12 +2,13 @@
 {% block title %}Inventory · Know Book{% endblock %}
 {% block content %}
   <h1>Inventory</h1>
-  <p class="module-label">Librarian tools · Catalogue Management</p>
   {% if error %}<p class="flash">{{ error }}</p>{% endif %}
 
+  <div class="split-panels">
   <section class="home-section">
     <h2>Add a title</h2>
     <form method="post" action="{{ url_for('catalogue.create_title') }}" class="login-form">
+      <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
       <label>ISBN <input name="isbn" required></label>
       <label>Title <input name="title" required></label>
       <label>Author <input name="author" required></label>
@@ -17,7 +18,6 @@
       <label>
         Cover URL
         <input name="cover_url" placeholder="/static/covers/9780132350884.jpg">
-        <small class="hint">Name the file by its ISBN, e.g. /static/covers/9780132350884.jpg. Leave blank for a no-cover placeholder.</small>
       </label>
       <label class="check"><input type="checkbox" name="has_digital_version" value="1"> Has digital version</label>
       <button type="submit">Add title</button>
@@ -27,16 +27,15 @@
   <section class="home-section">
     <h2>Register a copy</h2>
     <form method="post" action="{{ url_for('catalogue.create_copy') }}" class="login-form">
+      <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
       <label>
         Title
         <input name="title" value="{{ copy_title }}" required list="title-options" placeholder="Clean Code">
-        <small class="hint">Matches an existing title name (case-insensitive). Add the title first if it does not exist.</small>
       </label>
       <datalist id="title-options">{% for t in titles %}<option value="{{ t.title }}">{% endfor %}</datalist>
       <label>
         Barcode
         <input name="barcode" value="{{ copy_barcode }}" placeholder="KB-0228">
-        <small class="hint">Leave blank to auto-generate the next KB-XXXX number.</small>
       </label>
       <label>
         Status
@@ -50,15 +49,15 @@
       <label>
         Location
         <input name="location" id="copy-location" value="{{ copy_location }}" placeholder="A-01-01">
-        <small class="hint">Shelf location, e.g. A-01-01 (section-shelf-position). Auto-filled for damaged, lost or under repair.</small>
       </label>
       <button type="submit">Register copy</button>
     </form>
   </section>
+  </div>
 
   <section class="home-section">
     <h2>Titles ({{ titles|length }})</h2>
-    <table class="data">
+    <div class="table-container"><table class="data">
       <thead><tr><th>ID</th><th>Title</th><th>Author</th><th>Category</th><th>Available</th><th>Actions</th></tr></thead>
       <tbody>
         {% for t in titles %}
@@ -77,7 +76,7 @@
           <tr><td colspan="6">No titles in the catalogue.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </section>
   <script src="{{ url_for('static', filename='catalogue.js') }}" defer></script>
 {% endblock %}

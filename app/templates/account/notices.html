@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Notices · Know Book{% endblock %}
 {% block content %}
-  <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
   <div class="library-heading">
-    <div><h1>Your notices</h1><p class="hint">Messages about your reservations, with their current status.</p></div>
+    <div>
+      <h1>Your notices</h1>
+      {% if data %}<p class="hint"><span data-unread-total>{{ data.unread }}</span> unread</p>{% endif %}
+    </div>
     {% if data and data.unread %}
       <form method="post" action="{{ url_for('account.mark_all_notices_read') }}" data-notice-form data-read-all>
         <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
@@ -16,7 +18,6 @@
   {% if data is none %}
     <p class="flash" role="alert">Your notices are temporarily unavailable. Please try again later.</p>
   {% else %}
-    <p><span data-unread-total>{{ data.unread }}</span> unread notifications</p>
     <div class="notice-list">
       {% for notice in data.rows %}
         <article class="library-panel notice-card{% if not notice.is_read %} is-unread{% endif %}" data-notice-card>
@@ -42,7 +43,7 @@
           </div>
         </article>
       {% else %}
-        <div class="library-panel"><h2>No notices yet</h2><p>Reservation updates will appear here when the library sends them.</p><a href="{{ url_for('reservations.my_reservations') }}">Check my reservations</a></div>
+        <div class="library-panel"><h2>No notices yet</h2></div>
       {% endfor %}
     </div>
     {% if data.pages > 1 %}

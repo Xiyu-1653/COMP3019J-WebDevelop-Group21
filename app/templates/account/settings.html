@@ -1,24 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Account settings · Know Book{% endblock %}
 {% block content %}
-  {% if current_user.role == 'reader' %}
-    <p><a href="{{ url_for('account.dashboard') }}">← My Library</a></p>
-  {% else %}
-    <p><a href="{{ url_for('desk.index') }}">← Desk</a></p>
-  {% endif %}
   <div class="library-heading">
     <div>
-      <p class="eyebrow">Your account</p>
       <h1>Account settings</h1>
-      <p class="module-label">Details of the account you are signed in with.</p>
     </div>
   </div>
   {% if profile is none %}
     <p class="flash" role="alert">Your account settings are temporarily unavailable. Please try again later.</p>
     {% if form_error %}<p class="flash" role="alert">{{ form_error }}</p>{% endif %}
   {% else %}
+    <div class="split-panels">
     <section class="library-panel">
-      <h2>Account details</h2>
+      <h2>Account information</h2>
       <dl class="account-facts">
         <dt>Username</dt><dd>{{ profile.username }}</dd>
         <dt>Role</dt><dd>{{ profile.role | replace('_', ' ') | title }}</dd>
@@ -28,9 +22,10 @@
         {% endif %}
         <dt>Account created</dt><dd>{{ profile.created_at }}</dd>
       </dl>
+    </section>
+    <section class="library-panel">
       <h2>Change password</h2>
       {% if form_error %}<p class="flash" role="alert">{{ form_error }}</p>{% endif %}
-      <p class="hint">Use 8 to 1024 characters. This browser stays signed in after the password is updated.</p>
       <form class="account-form" method="post" action="{{ url_for('account.change_password') }}" data-password-form>
         <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
         <label>
@@ -49,6 +44,7 @@
         <button type="submit">Update password</button>
       </form>
     </section>
+    </div>
   {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='settings.js') }}" defer></script>{% endblock %}

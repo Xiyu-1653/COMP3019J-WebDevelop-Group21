@@ -2,37 +2,36 @@
 {% block title %}{% if title %}{{ title.title }}{% else %}Title not found{% endif %} · Know Book{% endblock %}
 {% block content %}
   {% if title %}
-    <h1>{{ title.title }}</h1>
-
-    {% if title.cover_url %}
-      <img class="cover" src="{{ title.cover_url }}" alt="Cover of {{ title.title }}">
-    {% else %}
-      <div class="cover cover--placeholder" aria-hidden="true">No cover</div>
-    {% endif %}
-
-    <dl class="title-meta">
-      <dt>Author</dt><dd>{{ title.author }}</dd>
-      <dt>ISBN</dt><dd>{{ title.isbn }}</dd>
-      <dt>Category</dt><dd>{{ title.category }}</dd>
-      <dt>Digital version</dt><dd>{{ 'Available' if title.has_digital_version else 'Not available' }}</dd>
-      <dt>Physical copies</dt>
-      <dd>{{ title.total_copies }} total · {{ title.available_copies }} available</dd>
-    </dl>
-
-    <p class="description">{{ title.description or "No description." }}</p>
-    <p><a href="{{ url_for('reviews.title_reviews', title_id=title.title_id) }}">Reviews of this book</a></p>
-
-    {% if current_user and current_user.role == 'reader' %}
-      <p><a href="{{ url_for('account.loans') }}">View My loans</a></p>
-      <form class="inline-form reserve-form" method="post"
-            action="{{ url_for('reservations.place_hold', title_id=title.title_id) }}">
-        <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
-        <button type="submit">Reserve this title</button>
-        <span class="module-label">Join the queue; we will message you when a copy is ready.</span>
-      </form>
-    {% endif %}
+    <div class="title-layout">
+      {% if title.cover_url %}
+        <img class="cover" src="{{ title.cover_url }}" alt="Cover of {{ title.title }}">
+      {% else %}
+        <div class="cover cover--placeholder" aria-hidden="true">No cover</div>
+      {% endif %}
+      <div>
+        <h1>{{ title.title }}</h1>
+        <dl class="title-meta">
+          <dt>Author</dt><dd>{{ title.author }}</dd>
+          <dt>ISBN</dt><dd>{{ title.isbn }}</dd>
+          <dt>Category</dt><dd>{{ title.category }}</dd>
+          <dt>Digital version</dt><dd>{{ 'Available' if title.has_digital_version else 'Not available' }}</dd>
+          <dt>Physical copies</dt>
+          <dd>{{ title.total_copies }} total · {{ title.available_copies }} available</dd>
+        </dl>
+        <p class="description">{{ title.description or "No description." }}</p>
+        <p><a href="{{ url_for('reviews.title_reviews', title_id=title.title_id) }}">Reviews of this book</a></p>
+        {% if current_user and current_user.role == 'reader' %}
+          <p><a href="{{ url_for('account.loans') }}">View My loans</a></p>
+          <form class="inline-form reserve-form" method="post"
+                action="{{ url_for('reservations.place_hold', title_id=title.title_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+            <button type="submit" class="button-primary">Reserve this title</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
     <h2>Physical copies</h2>
-    <table class="data">
+    <div class="table-container"><table class="data">
       <thead>
         <tr>
           <th>Copy ID</th><th>Barcode</th><th>Status</th><th>Location</th>
@@ -47,12 +46,13 @@
             <td>{{ c.status | replace('_', ' ') | capitalize }}</td>
             <td>{{ c.location or "—" }}</td>
             {% if current_user and current_user.role == 'reader' %}
-              <td>{% include "borrow_return/_borrow_copy.html" %}</td>
+              <td>{% include "circulation/_borrow_copy.html" %}</td>
             {% endif %}
             {% if current_user and current_user.role == 'librarian' %}
               <td>
                 {% if c.status in ('available', 'damaged', 'lost', 'under_repair') %}
                   <form class="inline-form" method="post" action="{{ url_for('catalogue.update_copy_status', copy_id=c.copy_id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
                     <input type="hidden" name="title_id" value="{{ title.title_id }}">
                     <select name="status" data-location-target="location-copy-{{ c.copy_id }}">
                       <option value="available" {{ 'selected' if c.status == 'available' }}>Available</option>
@@ -73,7 +73,7 @@
           <tr><td colspan="{{ 5 if current_user and current_user.role in ('reader', 'librarian') else 4 }}">No physical copies registered.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   {% else %}
     <h1>Title not found</h1>
     <p>The book you requested does not exist in the catalogue.</p>

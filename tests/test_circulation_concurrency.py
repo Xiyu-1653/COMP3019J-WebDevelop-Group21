@@ -5,13 +5,28 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
 
-from common.db import connect
-from borrow_return import service
+from app.db import connect
+from app.services import circulation_service as service
 
 
-@unittest.skipUnless(os.environ.get('RUN_CIRCULATION_DB_TESTS') == '1',
-                     'Set RUN_CIRCULATION_DB_TESTS=1 after applying 04_self_service.sql')
+from tests.mysql_guard import activate_test_database, selected
+
+
+@unittest.skipUnless(
+    selected("RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"),
+    "Set RUN_CIRCULATION_DB_TESTS=1 and CIRCULATION_TEST_DATABASE_URL to a dedicated test database",
+)
 class CirculationConcurrencyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._restore_database = activate_test_database(
+            "RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._restore_database()
+
     def test_two_readers_compete_for_last_copy(self):
         token = uuid4().hex[:16]
         readers = []

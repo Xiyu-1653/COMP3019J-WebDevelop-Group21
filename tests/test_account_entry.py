@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from app import create_app
-from app.account_summary import load_reader_dashboard
+from app.services.account_summary import load_reader_dashboard
 from app.blueprints.auth import _safe_next
 
 
@@ -103,7 +103,7 @@ class AccountEntryTests(unittest.TestCase):
         load.assert_called_once_with(2)
         self.assertEqual(response.status_code, 200)
         for text in [b"My Library", b"My borrowed book", b"My reserved book", b"5.00",
-                     b"Self-service desk", b"My reviews", b"Account settings"]:
+                     b"Self-service", b"My Reviews", b"Account Settings"]:
             self.assertIn(text, response.data)
 
     def test_dashboard_failure_is_distinct_from_empty_account(self):
@@ -131,7 +131,7 @@ class AccountEntryTests(unittest.TestCase):
             {"waiting": 0, "ready": 0}, {"unpaid_count": 0, "unpaid_amount": 0},
         ]
         cursor.fetchall.side_effect = [[], []]
-        with patch("app.account_summary.connect", return_value=connection):
+        with patch("app.services.account_summary.connect", return_value=connection):
             data = load_reader_dashboard(42)
         for call in cursor.execute.call_args_list:
             sql, params = call.args
@@ -166,6 +166,6 @@ class AccountEntryTests(unittest.TestCase):
 
     def test_account_uses_circulation_renewal_service(self):
         from app.blueprints import account
-        from borrow_return import renewal
+        from app.services import circulation_renewal as renewal
         self.assertIs(account.load_renew_loan, renewal.load_renew_loan)
         self.assertIs(account.get_reader_loans, renewal.get_reader_loans)

@@ -3,12 +3,24 @@
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from app.blueprints.auth import librarian_required, login_required
-from app.integrations import load_catalogue, load_reservations
+from app.db import connect
+from app.security import csrf_is_valid, reject_csrf
+from app.services import catalogue_queries as queries, reservation_allocation
 
 catalogue_bp = Blueprint("catalogue", __name__)
 
 CATALOGUE_PAGE_SIZE = 12
 _SEARCH_FIELDS = ("all", "title", "author", "isbn")
+
+
+def load_catalogue():
+    """Return the catalogue service used by these routes."""
+    return {"connect": connect, "queries": queries}
+
+
+def load_reservations():
+    """Return the reservation service used by these routes."""
+    return {"allocation": reservation_allocation}
 
 
 def _placeholder(heading, detail):
@@ -202,6 +214,8 @@ def edit_title(title_id):
 @catalogue_bp.post("/titles")
 @librarian_required
 def create_title():
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Adding a title is not implemented yet.")
@@ -229,6 +243,8 @@ def create_title():
 @catalogue_bp.post("/titles/<int:title_id>")
 @librarian_required
 def update_title(title_id):
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Editing a title is not implemented yet.")
@@ -257,6 +273,8 @@ def update_title(title_id):
 @catalogue_bp.post("/copies")
 @librarian_required
 def create_copy():
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Registering a copy is not implemented yet.")
@@ -298,6 +316,8 @@ def create_copy():
 @catalogue_bp.post("/copies/<int:copy_id>/status")
 @librarian_required
 def update_copy_status(copy_id):
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Updating copy status is not implemented yet.")

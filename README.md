@@ -47,18 +47,20 @@ Password for every seed account: `KnowBook123`
 | `dave` | undergraduate | Reserved copy waiting for collection |
 | `eve` | undergraduate | Current loan on Algorithms |
 
-## Website shell
+## Run the website
 
-The shared Flask app lives in `app/`. It has the home page, navigation and empty routes for each management module. Module owners implement the pages on their branches; do not add a second Flask application.
+There is one Flask application. From the repository root:
 
-```
+```powershell
 pip install -r requirements.txt
 python -m flask --app app run --debug
 ```
 
 Open http://127.0.0.1:5000/
 
-| Page | Route |
+`app/blueprints/` handles HTTP routes. `app/services/` holds catalogue, circulation, reservation and account rules. `app/db.py` is the only database connection entry. Templates live under `app/templates/`, and CSS, JavaScript and covers live under `app/static/`.
+
+## Pages
 |------|--------|
 | Home | `/` |
 | Login | `/login` |
@@ -124,6 +126,15 @@ Account regression tests (no database writes):
 ```powershell
 python -m unittest tests.test_account tests.test_account_entry tests.test_account_interactions tests.test_routes tests.test_reviews tests.test_account_settings -v
 python -m unittest discover -s tests -v
+
+Real MySQL contention tests for accounts are off unless both of these are set,
+and the URL must name a different database from the demo `knowbook` database:
+
+```powershell
+$env:RUN_ACCOUNT_DB_TESTS = "1"
+$env:ACCOUNT_TEST_DATABASE_URL = "mysql+pymysql://USER:PASSWORD@127.0.0.1:3306/knowbook_account_test"
+python -m unittest tests.test_account_concurrency -v
+```
 ```
 
 ## Connect a feature branch to main
@@ -186,7 +197,10 @@ def return_copy(barcode):
 
 ### Reservations
 
-Keep `reservation_management/` with `queue`, `allocation`, `collection` and `expiration`. `/my/reservations?title_id=` uses the FIFO queue.
+Reservation rules live in `app/services/reservation_queue.py`,
+`app/services/reservation_allocation.py`,
+`app/services/reservation_collection.py` and
+`app/services/reservation_expiration.py`.
 
 Run the daily reservation check to expire uncollected holds, pass the copy to the next reader and create 24-hour reminders:
 

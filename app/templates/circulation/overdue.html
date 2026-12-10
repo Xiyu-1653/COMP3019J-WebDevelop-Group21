@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Overdue and fees · Know Book{% endblock %}
+{% block content %}
+  <h1>Overdue and fees</h1>
+  <section class="library-panel">
+  <h2>Generate overdue fees</h2>
+  <form method="post" action="{{ url_for('desk.generate_fees') }}" class="login-form">
+    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+    <button type="submit" class="button-primary">Generate overdue fees</button>
+  </form>
+  </section>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <div class="table-container"><table class="data">
+    <thead><tr><th>Reader</th><th>Book</th><th>Barcode</th><th>Due</th><th>Returned</th><th>Amount</th><th>Fee status</th><th>Offline payment</th></tr></thead>
+    <tbody>
+      {% for loan in loans %}
+        <tr>
+          <td>{{ loan.username }}</td>
+          <td>{{ loan.title }}</td>
+          <td>{{ loan.barcode }}</td>
+          <td>{{ loan.due_at }}</td>
+          <td>{{ loan.returned_at or "On loan" }}</td>
+          <td>{{ loan.amount if loan.amount is not none else "—" }}</td>
+          <td>{% if loan.fee_status %}<span class="fee-state fee-state--{{ loan.fee_status }}">{{ loan.fee_status | capitalize }}</span>{% else %}Not generated{% endif %}</td>
+          <td>{% if loan.fee_status == 'unpaid' and loan.fee_id %}
+            <form method="post" action="{{ url_for('account.pay_fee', fee_id=loan.fee_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+              <button type="submit">Confirm offline payment</button>
+            </form>
+          {% else %}—{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8">No overdue loans.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+{% endblock %}

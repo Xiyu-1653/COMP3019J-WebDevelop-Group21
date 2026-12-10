@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Catalogue · Know Book{% endblock %}
 {% block content %}
-  <h1>Catalogue</h1>
+  <header class="page-heading">
+    <div>
+      <h1>Catalogue</h1>
+    </div>
+  </header>
 
   <form class="catalogue-filters" method="get" action="{{ url_for('catalogue.index') }}">
     <label class="filter-search">
@@ -40,8 +44,7 @@
   </form>
 
   <p class="module-label">
-    {{ total }} {{ 'title' if total == 1 else 'titles' }}
-    {% if q or category or available_only %} matching your filters{% endif %}.
+    {{ total }} {{ 'title' if total == 1 else 'titles' }}{% if q or category or available_only %} matching your filters{% endif %}.
   </p>
 
   <div class="book-grid">

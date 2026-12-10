@@ -13,8 +13,8 @@ from flask import (
     url_for,
 )
 
-from app import account_reviews
-from app.account_reviews import COMMENT_LIMIT, ReviewError
+from app.services import account_reviews
+from app.services.account_reviews import COMMENT_LIMIT, ReviewError
 from app.blueprints.auth import login_required, role_required
 from app.security import csrf_is_valid, reject_csrf, wants_json
 

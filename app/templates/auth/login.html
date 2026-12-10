@@ -2,9 +2,7 @@
 {% block title %}Login · Know Book{% endblock %}
 {% block content %}
   <section class="sign-in-panel">
-  <p class="eyebrow">Know Book</p>
   <h1>Welcome back</h1>
-  <p class="module-label">Sign in to view your loans, manage reservations and check your library account.</p>
   <form method="post" action="{{ url_for('auth.login_submit') }}" class="login-form" data-login-form>
     <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     {% if next_url %}
@@ -22,8 +20,6 @@
     <button type="submit">Log in</button>
     <span class="hint" data-login-status role="status" aria-live="polite"></span>
   </form>
-  <p class="hint">Need an account or help signing in? Please contact the library desk.</p>
-  <p class="hint">For your privacy, your session expires after 60 minutes of inactivity.</p>
   </section>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='login.js') }}" defer></script>{% endblock %}

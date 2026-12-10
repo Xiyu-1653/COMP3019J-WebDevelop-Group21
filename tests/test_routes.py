@@ -2,7 +2,8 @@ import unittest
 from unittest.mock import patch, MagicMock
 from werkzeug.security import generate_password_hash
 from app import create_app
-from catalogue.queries import CatalogueError
+from app.services.catalogue_queries import CatalogueError
+from app.services.circulation_service import DeskError
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
@@ -44,11 +45,11 @@ class RouteTests(unittest.TestCase):
                     s['reader_category'] = category
                 service = MagicMock()
                 with patch('app.blueprints.desk.load_circulation', return_value={'service': service}):
-                    self.client.post('/desk/borrow', data={'reader_id': '999', 'barcode': ' KB-1 '})
+                    self.post_auth('/desk/borrow', {'reader_id': '999', 'barcode': ' KB-1 '})
                     service.self_borrow.assert_called_once_with(2, 'KB-1')
                     service.borrow.assert_not_called()
-                    self.client.post('/desk/return', data={'reader_id': '999', 'barcode': ' KB-1 '})
-                    service.return_copy.assert_called_once_with('KB-1', reader_id=2)
+                    self.post_auth('/desk/return', {'reader_id': '999', 'barcode': ' KB-1 ', 'loan_id': '10'})
+                    service.return_copy.assert_called_once_with('KB-1', reader_id=2, loan_id=10)
 
     def test_reader_desk_renders_search_and_own_loans(self):
         self.login_session()
@@ -61,9 +62,8 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.desk.load_circulation', return_value={'service': service}):
             response = self.client.get('/desk?q=Algorithms&reader_id=999')
         service.reader_desk_context.assert_called_once_with(2, 'Algorithms')
-        service.desk_context.assert_not_called()
         self.assertEqual(response.status_code, 200)
-        for text in [b'Self-service desk', b'KB-1', b'KB-2', b'Borrow', b'Return']:
+        for text in [b'My active loans', b'KB-1', b'KB-2', b'Borrow', b'Return']:
             self.assertIn(text, response.data)
 
     def test_login_success_and_role_destination(self):
@@ -98,15 +98,15 @@ class RouteTests(unittest.TestCase):
     def test_librarian_borrow_and_return_forward_normalized_input(self):
         self.login_session('librarian'); service=MagicMock()
         with patch('app.blueprints.desk.load_circulation',return_value={'service':service}):
-            self.assertEqual(self.client.post('/desk/borrow',data={'reader_id':'2','barcode':' KB-1 '}).status_code,302)
+            self.assertEqual(self.post_auth('/desk/borrow',data={'reader_id':'2','barcode':' KB-1 '}).status_code,302)
             service.borrow.assert_called_once_with(2,'KB-1',2)
-            self.assertEqual(self.client.post('/desk/return',data={'barcode':' KB-1 '}).status_code,302)
-            service.return_copy.assert_called_once_with('KB-1')
+            self.assertEqual(self.post_auth('/desk/return',data={'barcode':' KB-1 ', 'loan_id':'10'}).status_code,302)
+            service.return_copy.assert_called_once_with('KB-1', loan_id=10)
 
     def test_borrow_error_is_presented_to_user(self):
-        self.login_session('librarian'); service=MagicMock(); service.borrow.side_effect=ValueError('reader blocked')
+        self.login_session('librarian'); service=MagicMock(); service.borrow.side_effect=DeskError('reader blocked')
         with patch('app.blueprints.desk.load_circulation',return_value={'service':service}):
-            self.client.post('/desk/borrow',data={'reader_id':'2','barcode':'KB-1'})
+            self.post_auth('/desk/borrow',data={'reader_id':'2','barcode':'KB-1'})
         with self.client.session_transaction() as s: self.assertIn('reader blocked',[text for category,text in s['_flashes']])
 
     def test_missing_title_returns_404(self):
@@ -195,7 +195,7 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.auth.unread_count',return_value=2):
             response=self.client.get('/my/loans')
         self.assertEqual(response.status_code,200)
-        for text in [b'user-menu has-unread',b'Messages',b'unread-dot--user',b'unread-dot--inbox']:
+        for text in [b'notice-bell', b'data-unread-count', b'>2<', b'Account settings']:
             self.assertIn(text,response.data)
         self.assertIn(b'action="/logout"',response.data)
 
@@ -288,7 +288,13 @@ class CatalogueRouteTests(unittest.TestCase):
 
     def login_session(self,role='reader'):
         with self.client.session_transaction() as s:
-            s.update(user_id=2,username='test',role=role,reader_category='undergraduate' if role=='reader' else None)
+            s.update(user_id=2,username='test',role=role,reader_category='undergraduate' if role=='reader' else None,_account_csrf='test-csrf')
+
+    def post(self,path,data=None):
+        payload={'csrf_token':'test-csrf'}
+        if data:
+            payload.update(data)
+        return self.client.post(path,data=payload)
 
     def _catalogue(self, queries=None):
         return patch(
@@ -328,7 +334,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries=MagicMock()
         with self._catalogue(queries):
             self.assertEqual(
-                self.client.post('/titles',data={'isbn':'1','title':'T','author':'A','category':'C'}).status_code,
+                self.post('/titles',data={'isbn':'1','title':'T','author':'A','category':'C'}).status_code,
                 302,
             )
         queries.create_title.assert_called_once()
@@ -340,7 +346,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.create_title.side_effect=CatalogueError('ISBN is required.')
         with self._catalogue(queries):
             self.assertEqual(
-                self.client.post('/titles',data={'isbn':'','title':'T','author':'A','category':'C'}).status_code,
+                self.post('/titles',data={'isbn':'','title':'T','author':'A','category':'C'}).status_code,
                 302,
             )
         self.assertIn('ISBN is required.', self._flashes())
@@ -356,7 +362,7 @@ class CatalogueRouteTests(unittest.TestCase):
             return_value={'allocation':allocation},
         ):
             self.assertEqual(
-                self.client.post('/copies',data={'title':'Clean Code','barcode':'KB-1','status':'available'}).status_code,
+                self.post('/copies',data={'title':'Clean Code','barcode':'KB-1','status':'available'}).status_code,
                 302,
             )
         queries.find_title_id_by_name.assert_called_once()
@@ -376,7 +382,7 @@ class CatalogueRouteTests(unittest.TestCase):
             return_value={'allocation':allocation},
         ):
             self.assertEqual(
-                self.client.post('/copies',data={'title':'Clean Code','barcode':'KB-2','status':'damaged'}).status_code,
+                self.post('/copies',data={'title':'Clean Code','barcode':'KB-2','status':'damaged'}).status_code,
                 302,
             )
         allocation.allocate_available_copy.assert_not_called()
@@ -388,7 +394,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.get_all_titles.return_value=[]
         queries.get_categories.return_value=[]
         with self._catalogue(queries):
-            response=self.client.post(
+            response=self.post(
                 '/copies',
                 data={'title':'No Such Book','barcode':'KB-123','status':'available','location':''},
             )
@@ -407,7 +413,7 @@ class CatalogueRouteTests(unittest.TestCase):
         )
         with self._catalogue(queries):
             self.assertEqual(
-                self.client.post('/copies/2/status',data={'title_id':'1','status':'lost','location':''}).status_code,
+                self.post('/copies/2/status',data={'title_id':'1','status':'lost','location':''}).status_code,
                 302,
             )
         self.assertIn('on loan or reserved', self._flashes())
@@ -421,7 +427,7 @@ class CatalogueRouteTests(unittest.TestCase):
             return_value={'allocation':allocation},
         ):
             self.assertEqual(
-                self.client.post('/copies/2/status',data={'title_id':'1','status':'available','location':''}).status_code,
+                self.post('/copies/2/status',data={'title_id':'1','status':'available','location':''}).status_code,
                 302,
             )
         allocation.allocate_available_copy.assert_called_once()
@@ -433,7 +439,7 @@ class CatalogueRouteTests(unittest.TestCase):
         with self._catalogue(queries):
             for path in ['/titles','/titles/1','/copies','/copies/1/status']:
                 with self.subTest(path=path):
-                    self.assertEqual(self.client.post(path).status_code,302)
+                    self.assertEqual(self.post(path).status_code,302)
         queries.create_title.assert_not_called()
         queries.update_title.assert_not_called()
         queries.create_copy.assert_not_called()

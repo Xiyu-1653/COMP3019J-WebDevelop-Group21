@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Reservation management · Know Book{% endblock %}
 {% block content %}
-  <h1>Reservation management</h1>
-  <p class="module-label">Librarian view · Reservation &amp; Inventory Management</p>
+  <header class="page-heading">
+    <div>
+      <h1>Reservation management</h1>
+    </div>
+  </header>
 
   <h2>Reservation history</h2>
   <p>
@@ -43,7 +46,7 @@
     {% endif %}
   </form>
 
-  <table class="data">
+  <div class="table-container"><table class="data">
     <thead>
       <tr>
         <th>No.</th><th>Reservation ID</th><th>Status</th><th>Reader</th><th>Book</th>
@@ -55,7 +58,7 @@
         <tr>
           <td>{{ row.row_number }}</td>
           <td>{{ row.reservation_id }}</td>
-          <td>{{ row.status|capitalize }}</td>
+          <td><span class="fee-state fee-state--{{ row.status }}">{{ row.status|capitalize }}</span></td>
           <td>{{ row.username }}</td>
           <td>{{ row.title }}</td>
           <td>{{ row.reserved_at }}</td>
@@ -66,7 +69,7 @@
         <tr><td colspan="8">No reservation records match your filters.</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 
   {% if total_pages > 1 %}
     <nav aria-label="Reservation history pages">
