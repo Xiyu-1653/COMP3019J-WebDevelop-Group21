@@ -2,6 +2,7 @@
 
 from flask import (
     Blueprint,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -32,6 +33,19 @@ def load_reservations():
         "collection": collection,
         "expiration": expiration,
     }
+
+
+def _history_redirect():
+    """Return to the reservation list with the current filters and page."""
+    return redirect(
+        url_for(
+            "reservations.reservation_history",
+            status=request.args.get("status", ""),
+            book=request.args.get("book", ""),
+            reader=request.args.get("reader", ""),
+            page=request.args.get("page", 1, type=int) or 1,
+        )
+    )
 
 
 @reservations_bp.get("/my/reservations")
@@ -296,15 +310,64 @@ def collect():
     reservation_id = request.form.get("reservation_id", type=int)
     if reservation_id is None or reservation_id <= 0:
         flash("Please select a valid reservation.")
-        return redirect(url_for("reservations.reservation_history"))
+        return _history_redirect()
     try:
         collect_copy(reservation_id, session["user_id"])
     except DeskError as exc:
         flash(str(exc))
     except Exception:
-        from flask import current_app
         current_app.logger.exception("Reservation checkout failed")
         flash("Could not confirm collection. Refresh the reservation list before retrying.")
     else:
         flash("Reserved copy collected.")
-    return redirect(url_for("reservations.reservation_history"))
+    return _history_redirect()
+
+
+@reservations_bp.post("/desk/reservations/<int:reservation_id>/cancel")
+@librarian_required
+def cancel_for_reader(reservation_id):
+    """Cancel a reservation on the reader's behalf."""
+    if not csrf_is_valid():
+        return reject_csrf()
+    reservations = load_reservations()
+    try:
+        with reservations["connect"]() as connection, connection.cursor() as cursor:
+            reservations["collection"].cancel_reservation_as_librarian(
+                cursor, reservation_id
+            )
+            connection.commit()
+    except collection.ReservationError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Librarian reservation cancellation failed")
+        flash("Could not cancel the reservation. Refresh the list before retrying.")
+    else:
+        flash("Reservation cancelled.")
+    return _history_redirect()
+
+
+@reservations_bp.post("/desk/reservations/<int:reservation_id>/extend")
+@librarian_required
+def extend_reservation(reservation_id):
+    """Add days to a ready reservation's collection deadline."""
+    if not csrf_is_valid():
+        return reject_csrf()
+    days = request.form.get("days", 3, type=int)
+    if days is None or days < 1 or days > 30:
+        flash("Choose between 1 and 30 extra days.")
+        return _history_redirect()
+    reservations = load_reservations()
+    try:
+        with reservations["connect"]() as connection, connection.cursor() as cursor:
+            new_deadline = reservations["collection"].extend_collection_deadline(
+                cursor, reservation_id, days
+            )
+            connection.commit()
+    except collection.ReservationError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Reservation extension failed")
+        flash("Could not extend the reservation. Refresh the list before retrying.")
+    else:
+        flash(f"Collection deadline extended to {new_deadline}.")
+    return _history_redirect()

@@ -153,6 +153,74 @@ class RouteTests(unittest.TestCase):
         )
         self.assertIn(b'2 / 3',response.data)
 
+    def test_history_renders_librarian_actions(self):
+        self.login_session('librarian')
+        connection=MagicMock()
+        cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        queue_service=MagicMock()
+        queue_service.RESERVATION_STATUSES=(
+            'waiting','ready','fulfilled','cancelled','expired'
+        )
+        queue_service.count_reservations.return_value=2
+        queue_service.get_reservation_history.return_value=[
+            {'reservation_id':1,'status':'ready','username':'alice','title':'Book',
+             'reserved_at':'2026-12-10','collect_deadline':'2026-12-13',
+             'copy_barcode':'KB-1','row_number':1},
+            {'reservation_id':2,'status':'waiting','username':'bob','title':'Book',
+             'reserved_at':'2026-12-09','collect_deadline':None,
+             'copy_barcode':None,'row_number':2},
+        ]
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service}):
+            response=self.client.get('/desk/reservations')
+        self.assertEqual(response.status_code,200)
+        body=response.data
+        self.assertIn(b'/desk/collect',body)
+        self.assertIn(b'/desk/reservations/1/extend',body)
+        self.assertIn(b'/desk/reservations/1/cancel',body)
+        self.assertIn(b'/desk/reservations/2/cancel',body)
+        self.assertNotIn(b'/desk/reservations/2/extend',body)
+
+    def test_librarian_can_cancel_and_extend_from_history(self):
+        self.login_session('librarian')
+        connection=MagicMock()
+        cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        service=MagicMock()
+        service.extend_collection_deadline.return_value='2026-12-15 12:00:00'
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'collection':service}):
+            response=self.post_auth(
+                '/desk/reservations/7/cancel?page=2&status=ready&book=Alg&reader=alice'
+            )
+            self.assertEqual(response.status_code,302)
+            self.assertIn('page=2',response.location)
+            self.assertIn('status=ready',response.location)
+            service.cancel_reservation_as_librarian.assert_called_once_with(cursor,7)
+            response=self.post_auth(
+                '/desk/reservations/8/extend?page=1',
+                data={'days':'3'},
+            )
+            self.assertEqual(response.status_code,302)
+            service.extend_collection_deadline.assert_called_once_with(cursor,8,3)
+        self.assertEqual(connection.commit.call_count,2)
+
+    def test_admin_reservation_actions_require_csrf(self):
+        self.login_session('librarian')
+        with patch('app.blueprints.reservations.load_reservations') as load:
+            for path in [
+                '/desk/reservations/7/cancel',
+                '/desk/reservations/7/extend',
+            ]:
+                with self.subTest(path=path):
+                    self.assertEqual(self.client.post(path).status_code,400)
+        load.assert_not_called()
+
     def test_reader_can_cancel_selected_reservations(self):
         self.login_session()
         connection=MagicMock()

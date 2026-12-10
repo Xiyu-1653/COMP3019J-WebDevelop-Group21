@@ -1,18 +1,17 @@
 """Expire overdue reservations and send collection reminders.
 
-Usage:
-    python scripts/expire_reservations.py
-
-Run this once a day. For example:
+Run this once a day at 23:00. The run expires every ready reservation whose
+collection deadline date is today or earlier, including a deadline later the
+same evening (for example 23:30).
 
     cron (Linux/macOS):
-        0 2 * * * cd /path/to/COMP3019J-WebDevelop-Group21 && python scripts/expire_reservations.py
+        0 23 * * * cd /path/to/COMP3019J-WebDevelop-Group21 && python scripts/expire_reservations.py
 
     Windows Task Scheduler:
         Program:   python.exe
         Arguments: scripts\\expire_reservations.py
         Start in:  C:\\path\\to\\COMP3019J-WebDevelop-Group21
-        Trigger:   Daily
+        Trigger:   Daily at 23:00
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ from app.services.reservation_expiration import (  # noqa: E402
 def main():
     try:
         with connect() as connection, connection.cursor() as cursor:
-            expired = process_expired_reservations(cursor)
+            expired = process_expired_reservations(cursor, whole_day=True)
             reminders = send_collection_reminders(cursor)
             connection.commit()
     except Exception as exc:

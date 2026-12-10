@@ -124,6 +124,37 @@ class ReservationTests(unittest.TestCase):
         with self.assertRaisesRegex(collection.ReservationError,'cancelled'):
             collection.cancel_reservation(c,5,2)
 
+    def test_librarian_can_cancel_any_reservation(self):
+        c=MagicMock()
+        c.fetchone.return_value={
+            'reservation_id':5,'reader_id':3,'status':'waiting','allocated_copy_id':None,
+        }
+        collection.cancel_reservation_as_librarian(c,5)
+        sql=' '.join(x.args[0] for x in c.execute.call_args_list)
+        self.assertIn("status = 'cancelled'",sql)
+
+    def test_extend_ready_deadline_and_notify(self):
+        c=MagicMock()
+        c.fetchone.side_effect=[
+            {'reader_id':2,'status':'ready','collect_deadline':'2026-12-13 12:00:00'},
+            {'collect_deadline':'2026-12-16 12:00:00'},
+        ]
+        self.assertEqual(
+            collection.extend_collection_deadline(c,7,3),
+            '2026-12-16 12:00:00',
+        )
+        sql=' '.join(x.args[0] for x in c.execute.call_args_list)
+        self.assertIn('DATE_ADD(collect_deadline, INTERVAL %s DAY)',sql)
+        self.assertIn('INSERT INTO notification',sql)
+
+    def test_extend_rejects_non_ready_reservation(self):
+        c=MagicMock()
+        c.fetchone.return_value={
+            'reader_id':2,'status':'waiting','collect_deadline':None,
+        }
+        with self.assertRaisesRegex(collection.ReservationError,'ready'):
+            collection.extend_collection_deadline(c,7,3)
+
     def test_collection_reminder_created_once_per_reservation(self):
         c=MagicMock()
         c.fetchall.return_value=[{'reservation_id':7,'reader_id':2}]
@@ -150,6 +181,29 @@ class ReservationTests(unittest.TestCase):
         c=MagicMock(); c.fetchone.return_value={'config_value':'3'}; c.fetchall.return_value=[]
         self.assertEqual(expiration.process_expired_reservations(c),0)
         self.assertEqual(c.execute.call_count,2)
+
+    def test_whole_day_expiration_uses_todays_date(self):
+        c=MagicMock(); c.fetchone.return_value={'config_value':'3'}; c.fetchall.return_value=[]
+        self.assertEqual(expiration.process_expired_reservations(c,whole_day=True),0)
+        sql=c.execute.call_args_list[1].args[0]
+        self.assertIn('DATE(collect_deadline) <= CURDATE()',sql)
+
+    def test_daily_script_expires_the_whole_day(self):
+        import io
+        from contextlib import redirect_stdout
+        from scripts import expire_reservations
+        connection=MagicMock()
+        connection.__enter__.return_value=connection
+        cursor=MagicMock()
+        connection.cursor.return_value.__enter__.return_value=cursor
+        with patch.object(expire_reservations,'connect',return_value=connection), \
+             patch.object(expire_reservations,'process_expired_reservations',return_value=1) as process, \
+             patch.object(expire_reservations,'send_collection_reminders',return_value=2) as remind, \
+             redirect_stdout(io.StringIO()):
+            expire_reservations.main()
+        process.assert_called_once_with(cursor,whole_day=True)
+        remind.assert_called_once_with(cursor)
+        connection.commit.assert_called_once()
 
     def test_expired_copy_released_or_passed_to_queue_head(self):
         for next_reader in [None,{'reservation_id':8,'reader_id':3}]:
