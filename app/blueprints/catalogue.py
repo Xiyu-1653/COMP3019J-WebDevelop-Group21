@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from app.blueprints.auth import librarian_required, login_required
-from app.integrations import load_catalogue
+from app.integrations import load_catalogue, load_reservations
 
 catalogue_bp = Blueprint("catalogue", __name__)
 
@@ -18,6 +18,15 @@ def _placeholder(heading, detail):
         module="Catalogue Management",
         detail=detail,
     )
+
+
+def _allocate_if_available(cursor, copy_id, status):
+    """Give a newly available copy to the next reader waiting for it."""
+    if status != "available":
+        return
+    reservations = load_reservations()
+    if reservations is not None:
+        reservations["allocation"].allocate_available_copy(cursor, copy_id)
 
 
 def _filter_args(q, field, category, available_only):
@@ -268,13 +277,14 @@ def create_copy():
             if title_id is None:
                 error = "That title does not exist."
             else:
-                catalogue["queries"].create_copy(
+                copy_id = catalogue["queries"].create_copy(
                     cursor,
                     title_id=title_id,
                     barcode=form["barcode"],
                     status=form["status"],
                     location=form["location"],
                 )
+                _allocate_if_available(cursor, copy_id, form["status"])
                 connection.commit()
     except Exception as exc:
         error = str(exc)
@@ -293,14 +303,16 @@ def update_copy_status(copy_id):
         flash("Updating copy status is not implemented yet.")
         return redirect(url_for("catalogue.inventory"))
     title_id = request.form.get("title_id", type=int)
+    new_status = request.form.get("status", "")
     try:
         with catalogue["connect"]() as connection, connection.cursor() as cursor:
             catalogue["queries"].update_copy_status(
                 cursor,
                 copy_id,
-                request.form.get("status", ""),
+                new_status,
                 location=request.form.get("location", ""),
             )
+            _allocate_if_available(cursor, copy_id, new_status)
             connection.commit()
     except Exception as exc:
         flash(str(exc))

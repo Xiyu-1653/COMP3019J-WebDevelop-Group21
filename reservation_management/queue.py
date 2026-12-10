@@ -88,14 +88,8 @@ def get_reader_reservations(cursor, reader_id):
     return cursor.fetchall()
 
 
-def get_reservation_history(cursor, status=None, book=None, reader=None, limit=200):
-    """Return reservation records for the librarian history page.
-
-    ``status`` filters by reservation status, ``book`` by book title and
-    ``reader`` by username. Results are oldest first. Each row gets a
-    ``row_number`` starting at 1 for the current result set, so filtering by
-    book or reader renumbers that view independently.
-    """
+def _history_filters(status, book, reader):
+    """Build the WHERE clause shared by history and count queries."""
     clauses = []
     params = []
     if status in RESERVATION_STATUSES:
@@ -108,7 +102,34 @@ def get_reservation_history(cursor, status=None, book=None, reader=None, limit=2
         clauses.append("u.username LIKE %s")
         params.append(f"%{_escape_like(reader)}%")
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    return where, params
 
+
+def count_reservations(cursor, status=None, book=None, reader=None):
+    """Count reservation records that match the history filters."""
+    where, params = _history_filters(status, book, reader)
+    cursor.execute(
+        f"""
+        SELECT COUNT(*) AS total
+        FROM reservation AS r
+        JOIN user AS u ON u.user_id = r.reader_id
+        JOIN title AS t ON t.title_id = r.title_id
+        {where}
+        """,
+        params,
+    )
+    return cursor.fetchone()["total"]
+
+
+def get_reservation_history(cursor, status=None, book=None, reader=None,
+                            limit=200, offset=0):
+    """Return one page of reservation records for the librarian history page.
+
+    ``status`` filters by reservation status, ``book`` by book title and
+    ``reader`` by username. Results are oldest first. ``offset`` supports
+    pagination, and ``row_number`` continues across pages.
+    """
+    where, params = _history_filters(status, book, reader)
     cursor.execute(
         f"""
         SELECT r.reservation_id, r.status, r.reader_id, u.username,
@@ -120,12 +141,12 @@ def get_reservation_history(cursor, status=None, book=None, reader=None, limit=2
         LEFT JOIN copy AS c ON c.copy_id = r.allocated_copy_id
         {where}
         ORDER BY r.reserved_at ASC, r.reservation_id ASC
-        LIMIT %s
+        LIMIT %s OFFSET %s
         """,
-        params + [limit],
+        params + [limit, offset],
     )
     rows = cursor.fetchall()
-    for position, row in enumerate(rows, start=1):
+    for position, row in enumerate(rows, start=offset + 1):
         row["row_number"] = position
     return rows
 

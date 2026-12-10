@@ -14,21 +14,35 @@ class ReservationTests(unittest.TestCase):
 
     def test_reservation_history_filters_status_book_and_reader(self):
         c=MagicMock(); c.fetchall.return_value=[{'reservation_id':2},{'reservation_id':3}]
-        rows=queue.get_reservation_history(c,status='expired',book='Algorithms',reader='alice')
-        self.assertEqual([r['row_number'] for r in rows],[1,2])
+        rows=queue.get_reservation_history(
+            c,status='expired',book='Algorithms',reader='alice',limit=10,offset=10
+        )
+        self.assertEqual([r['row_number'] for r in rows],[11,12])
         sql,params=c.execute.call_args.args
         self.assertIn('r.status = %s',sql)
         self.assertIn('t.title LIKE %s',sql)
         self.assertIn('u.username LIKE %s',sql)
         self.assertIn('ORDER BY r.reserved_at ASC',sql)
-        self.assertEqual(params,['expired','%Algorithms%','%alice%',200])
+        self.assertIn('OFFSET %s',sql)
+        self.assertEqual(params,['expired','%Algorithms%','%alice%',10,10])
 
     def test_reservation_history_ignores_unknown_status(self):
         c=MagicMock(); c.fetchall.return_value=[]
         queue.get_reservation_history(c,status='bogus')
         sql,params=c.execute.call_args.args
         self.assertNotIn('WHERE',sql)
-        self.assertEqual(params,[200])
+        self.assertEqual(params,[200,0])
+
+    def test_count_reservations_uses_the_same_filters(self):
+        c=MagicMock(); c.fetchone.return_value={'total':12}
+        total=queue.count_reservations(c,status='waiting',book='Algorithms',reader='alice')
+        self.assertEqual(total,12)
+        sql,params=c.execute.call_args.args
+        self.assertIn('COUNT(*)',sql)
+        self.assertIn('r.status = %s',sql)
+        self.assertIn('t.title LIKE %s',sql)
+        self.assertIn('u.username LIKE %s',sql)
+        self.assertEqual(params,['waiting','%Algorithms%','%alice%'])
 
     def test_allocate_available_copy_and_notify(self):
         c=MagicMock(); c.fetchone.side_effect=[{'title_id':1,'status':'available'},{'config_value':'3'}]

@@ -65,7 +65,7 @@ def my_reservations():
     )
 
 
-RESERVATION_HISTORY_LIMIT = 200
+RESERVATION_PAGE_SIZE = 10
 
 
 @reservations_bp.get("/desk/reservations")
@@ -86,17 +86,33 @@ def reservation_history():
     reader = request.args.get("reader", "").strip()
     if status not in reservations["queue"].RESERVATION_STATUSES:
         status = ""
+    page = request.args.get("page", 1, type=int)
+    if not page or page < 1:
+        page = 1
 
     rows = []
+    total = 0
+    total_pages = 1
     error = None
     try:
         with reservations["connect"]() as connection, connection.cursor() as cursor:
+            total = reservations["queue"].count_reservations(
+                cursor,
+                status=status or None,
+                book=book or None,
+                reader=reader or None,
+            )
+            total_pages = max(
+                1, (total + RESERVATION_PAGE_SIZE - 1) // RESERVATION_PAGE_SIZE
+            )
+            page = min(page, total_pages)
             rows = reservations["queue"].get_reservation_history(
                 cursor,
                 status=status or None,
                 book=book or None,
                 reader=reader or None,
-                limit=RESERVATION_HISTORY_LIMIT,
+                limit=RESERVATION_PAGE_SIZE,
+                offset=(page - 1) * RESERVATION_PAGE_SIZE,
             )
     except Exception as exc:
         error = str(exc)
@@ -107,7 +123,9 @@ def reservation_history():
         status=status,
         book=book,
         reader=reader,
-        limit=RESERVATION_HISTORY_LIMIT,
+        page=page,
+        total=total,
+        total_pages=total_pages,
         error=error,
     )
 
@@ -189,7 +207,7 @@ def place_hold(title_id):
 
 
 def _cancel_reservations(reservation_ids):
-    """Cancel the signed-in reader's reservations in one transaction."""
+    """Cancel each reservation separately so one failure does not block the rest."""
     reservations = load_reservations()
     if reservations is None:
         flash("Cancelling a reservation is not implemented yet.")
@@ -197,17 +215,25 @@ def _cancel_reservations(reservation_ids):
     if session.get("role") != "reader":
         flash("Reservations belong to reader accounts.")
         return
-    try:
-        with reservations["connect"]() as connection, connection.cursor() as cursor:
-            for reservation_id in reservation_ids:
+
+    cancelled = 0
+    errors = []
+    for reservation_id in reservation_ids:
+        try:
+            with reservations["connect"]() as connection, connection.cursor() as cursor:
                 reservations["collection"].cancel_reservation(
                     cursor, reservation_id, session["user_id"]
                 )
-            connection.commit()
-    except Exception as exc:
-        flash(str(exc))
-        return
-    flash(f"Cancelled {len(reservation_ids)} reservation(s).")
+                connection.commit()
+        except Exception as exc:
+            errors.append(str(exc))
+        else:
+            cancelled += 1
+
+    if cancelled:
+        flash(f"Cancelled {cancelled} reservation(s).")
+    for message in errors:
+        flash(message)
 
 
 @reservations_bp.post("/reservations/cancel")

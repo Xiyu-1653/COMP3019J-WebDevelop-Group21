@@ -5,9 +5,12 @@
   <p class="module-label">Librarian view · Reservation &amp; Inventory Management</p>
 
   <h2>Reservation history</h2>
-  <p>All reservation records, oldest first. Showing up to {{ limit }} records.</p>
+  <p>
+    All reservation records, oldest first.
+    Page {{ page }} of {{ total_pages }} · {{ total }} record(s).
+  </p>
   <p class="module-label">
-    No. restarts at 1 for the current filters. Reservation ID is the database ID and never renumbers.
+    No. continues across pages. Reservation ID is the database ID and never renumbers.
   </p>
 
   {% if error %}
@@ -64,4 +67,16 @@
       {% endfor %}
     </tbody>
   </table>
+
+  {% if total_pages > 1 %}
+    <nav aria-label="Reservation history pages">
+      {% if page > 1 %}
+        <a href="{{ url_for('reservations.reservation_history', page=page-1, status=status, book=book, reader=reader) }}">Previous</a>
+      {% endif %}
+      <span>Page {{ page }} of {{ total_pages }}</span>
+      {% if page < total_pages %}
+        <a href="{{ url_for('reservations.reservation_history', page=page+1, status=status, book=book, reader=reader) }}">Next</a>
+      {% endif %}
+    </nav>
+  {% endif %}
 {% endblock %}
