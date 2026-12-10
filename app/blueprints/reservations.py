@@ -92,7 +92,7 @@ RESERVATION_PAGE_SIZE = 10
 @reservations_bp.get("/desk/reservations")
 @librarian_required
 def reservation_history():
-    """Read-only list of reservation records, oldest first."""
+    """Read-only list of reservation records, newest first."""
     reservations = load_reservations()
     if reservations is None:
         return render_template(

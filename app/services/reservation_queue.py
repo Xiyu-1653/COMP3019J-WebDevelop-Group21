@@ -126,7 +126,7 @@ def get_reservation_history(cursor, status=None, book=None, reader=None,
     """Return one page of reservation records for the librarian history page.
 
     ``status`` filters by reservation status, ``book`` by book title and
-    ``reader`` by username. Results are oldest first. ``offset`` supports
+    ``reader`` by username. Results are newest first. ``offset`` supports
     pagination, and ``row_number`` continues across pages.
     """
     where, params = _history_filters(status, book, reader)
@@ -140,7 +140,7 @@ def get_reservation_history(cursor, status=None, book=None, reader=None,
         JOIN title AS t ON t.title_id = r.title_id
         LEFT JOIN copy AS c ON c.copy_id = r.allocated_copy_id
         {where}
-        ORDER BY r.reserved_at ASC, r.reservation_id ASC
+        ORDER BY r.reserved_at DESC, r.reservation_id DESC
         LIMIT %s OFFSET %s
         """,
         params + [limit, offset],

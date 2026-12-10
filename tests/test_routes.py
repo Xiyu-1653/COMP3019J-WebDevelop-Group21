@@ -151,7 +151,7 @@ class RouteTests(unittest.TestCase):
         queue_service.get_reservation_history.assert_called_once_with(
             cursor,status='waiting',book=None,reader=None,limit=10,offset=10
         )
-        self.assertIn(b'Page 2 of 3',response.data)
+        self.assertIn(b'2 / 3',response.data)
 
     def test_reader_can_cancel_selected_reservations(self):
         self.login_session()

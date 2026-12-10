@@ -9,7 +9,7 @@
 
   <h2>Reservation history</h2>
   <p>
-    All reservation records, oldest first.
+    All reservation records, newest first.
     Page {{ page }} of {{ total_pages }} · {{ total }} record(s).
   </p>
   <p class="module-label">
@@ -72,13 +72,21 @@
   </table></div>
 
   {% if total_pages > 1 %}
-    <nav aria-label="Reservation history pages">
+    <nav class="pagination" aria-label="Reservation history pages">
       {% if page > 1 %}
-        <a href="{{ url_for('reservations.reservation_history', page=page-1, status=status, book=book, reader=reader) }}">Previous</a>
+        <a class="pagination-arrow"
+           href="{{ url_for('reservations.reservation_history', page=page-1, status=status, book=book, reader=reader) }}"
+           aria-label="Previous page">←</a>
+      {% else %}
+        <span class="pagination-arrow disabled" aria-disabled="true">←</span>
       {% endif %}
-      <span>Page {{ page }} of {{ total_pages }}</span>
+      <span class="pagination-count" aria-label="Page {{ page }} of {{ total_pages }}">{{ page }} / {{ total_pages }}</span>
       {% if page < total_pages %}
-        <a href="{{ url_for('reservations.reservation_history', page=page+1, status=status, book=book, reader=reader) }}">Next</a>
+        <a class="pagination-arrow"
+           href="{{ url_for('reservations.reservation_history', page=page+1, status=status, book=book, reader=reader) }}"
+           aria-label="Next page">→</a>
+      {% else %}
+        <span class="pagination-arrow disabled" aria-disabled="true">→</span>
       {% endif %}
     </nav>
   {% endif %}

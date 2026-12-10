@@ -22,7 +22,7 @@ class ReservationTests(unittest.TestCase):
         self.assertIn('r.status = %s',sql)
         self.assertIn('t.title LIKE %s',sql)
         self.assertIn('u.username LIKE %s',sql)
-        self.assertIn('ORDER BY r.reserved_at ASC',sql)
+        self.assertIn('ORDER BY r.reserved_at DESC',sql)
         self.assertIn('OFFSET %s',sql)
         self.assertEqual(params,['expired','%Algorithms%','%alice%',10,10])
 
