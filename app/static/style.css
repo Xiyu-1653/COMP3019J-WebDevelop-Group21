@@ -604,22 +604,22 @@ body {
   outline-offset: 2px;
 }
 
-.expired-reservations {
+.processed-reservations {
   margin-top: 2.5rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--line);
 }
 
-.expired-reservations h2 {
+.processed-reservations h2 {
   margin: 0 0 0.25rem;
   font-size: 1.25rem;
 }
 
-.expired-reservations .module-label {
+.processed-reservations .module-label {
   margin: 0 0 0.75rem;
 }
 
-.expired-reservations .data td {
+.processed-reservations .data td {
   color: var(--muted);
 }
 
@@ -1027,6 +1027,73 @@ button:disabled {
   padding: 0.3rem 0.55rem;
   background: var(--accent);
   color: #fff;
+}
+
+.pagination .pagination-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.pagination a.pagination-arrow:hover {
+  background: var(--bg);
+}
+
+.pagination .pagination-arrow.disabled {
+  background: var(--bg);
+  border-color: var(--line);
+  color: #b9c3d0;
+  cursor: not-allowed;
+}
+
+.pagination .pagination-count {
+  min-width: 4.5rem;
+  text-align: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reservation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.reservation-actions form {
+  margin: 0;
+}
+
+.reservation-actions button,
+.reservation-actions select {
+  font: inherit;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.reservation-actions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.reservation-actions .danger-button {
+  color: var(--danger);
+  border-color: #f0c4c4;
+}
+
+.reservation-actions .danger-button:hover {
+  border-color: var(--danger);
+  background: #fdf2f2;
 }
 
 /* --- Homepage sections --- */

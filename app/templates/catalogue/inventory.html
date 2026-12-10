@@ -8,6 +8,7 @@
   <section class="home-section">
     <h2>Add a title</h2>
     <form method="post" action="{{ url_for('catalogue.create_title') }}" class="login-form">
+      <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
       <label>ISBN <input name="isbn" required></label>
       <label>Title <input name="title" required></label>
       <label>Author <input name="author" required></label>
@@ -26,6 +27,7 @@
   <section class="home-section">
     <h2>Register a copy</h2>
     <form method="post" action="{{ url_for('catalogue.create_copy') }}" class="login-form">
+      <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
       <label>
         Title
         <input name="title" value="{{ copy_title }}" required list="title-options" placeholder="Clean Code">

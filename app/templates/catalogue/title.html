@@ -24,6 +24,7 @@
           <p><a href="{{ url_for('account.loans') }}">View My loans</a></p>
           <form class="inline-form reserve-form" method="post"
                 action="{{ url_for('reservations.place_hold', title_id=title.title_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
             <button type="submit" class="button-primary">Reserve this title</button>
           </form>
         {% endif %}
@@ -51,6 +52,7 @@
               <td>
                 {% if c.status in ('available', 'damaged', 'lost', 'under_repair') %}
                   <form class="inline-form" method="post" action="{{ url_for('catalogue.update_copy_status', copy_id=c.copy_id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
                     <input type="hidden" name="title_id" value="{{ title.title_id }}">
                     <select name="status" data-location-target="location-copy-{{ c.copy_id }}">
                       <option value="available" {{ 'selected' if c.status == 'available' }}>Available</option>
@@ -71,7 +73,7 @@
           <tr><td colspan="{{ 5 if current_user and current_user.role in ('reader', 'librarian') else 4 }}">No physical copies registered.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   {% else %}
     <h1>Title not found</h1>
     <p>The book you requested does not exist in the catalogue.</p>

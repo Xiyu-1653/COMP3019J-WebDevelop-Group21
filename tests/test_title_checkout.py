@@ -77,6 +77,7 @@ class TitleCheckoutTests(unittest.TestCase):
             self.assertEqual(html.count('/desk/titles/1/borrow'), 2)
             self.assertIn('disabled>Borrow', html)
             self.assertIn('View My loans', html)
+            self.assertIn('name="csrf_token"', html)
             self.sign_in('librarian')
             html = self.client.get('/title/1').get_data(as_text=True)
             self.assertNotIn('/desk/titles/1/borrow', html)

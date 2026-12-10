@@ -7,6 +7,15 @@
     </div>
   </header>
 
+  <h2>Reservation history</h2>
+  <p>
+    All reservation records, newest first.
+    Page {{ page }} of {{ total_pages }} · {{ total }} record(s).
+  </p>
+  <p class="module-label">
+    No. continues across pages. Reservation ID is the database ID and never renumbers.
+  </p>
+
   {% if error %}
     <p class="flash">{{ error }}</p>
   {% endif %}
@@ -32,16 +41,13 @@
       </select>
     </label>
     <button type="submit">Filter</button>
-    {% if book or reader or status %}
-      <a href="{{ url_for('reservations.reservation_history') }}" class="clear-filters">Clear filters</a>
-    {% endif %}
   </form>
 
   <div class="table-container"><table class="data">
     <thead>
       <tr>
         <th>No.</th><th>Reservation ID</th><th>Status</th><th>Reader</th><th>Book</th>
-        <th>Reserved at</th><th>Deadline</th><th>Copy</th>
+        <th>Reserved at</th><th>Deadline</th><th>Copy</th><th>Action</th>
       </tr>
     </thead>
     <tbody>
@@ -55,10 +61,65 @@
           <td>{{ row.reserved_at }}</td>
           <td>{{ row.collect_deadline or "—" }}</td>
           <td>{{ row.copy_barcode or "—" }}</td>
+          <td>
+            <div class="reservation-actions">
+              {% if row.status == 'ready' %}
+                <form class="inline-form" method="post"
+                      action="{{ url_for('reservations.collect', status=status, book=book, reader=reader, page=page) }}"
+                      onsubmit="return confirm('Mark this reservation as collected?');">
+                  <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+                  <input type="hidden" name="reservation_id" value="{{ row.reservation_id }}">
+                  <button type="submit">Done</button>
+                </form>
+                <form class="inline-form" method="post"
+                      action="{{ url_for('reservations.extend_reservation', reservation_id=row.reservation_id, status=status, book=book, reader=reader, page=page) }}"
+                      onsubmit="return confirm('Extend this deadline by 3 days?');">
+                  <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+                  <input type="hidden" name="days" value="3">
+                  <button type="submit">Extend</button>
+                </form>
+                <form class="inline-form" method="post"
+                      action="{{ url_for('reservations.cancel_for_reader', reservation_id=row.reservation_id, status=status, book=book, reader=reader, page=page) }}"
+                      onsubmit="return confirm('Cancel this reservation?');">
+                  <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+                  <button type="submit" class="danger-button">Cancel</button>
+                </form>
+              {% elif row.status == 'waiting' %}
+                <form class="inline-form" method="post"
+                      action="{{ url_for('reservations.cancel_for_reader', reservation_id=row.reservation_id, status=status, book=book, reader=reader, page=page) }}"
+                      onsubmit="return confirm('Cancel this reservation?');">
+                  <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
+                  <button type="submit" class="danger-button">Cancel</button>
+                </form>
+              {% else %}
+                —
+              {% endif %}
+            </div>
+          </td>
         </tr>
       {% else %}
-        <tr><td colspan="8">No reservation records match your filters.</td></tr>
+        <tr><td colspan="9">No reservation records match your filters.</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
+
+  {% if total_pages > 1 %}
+    <nav class="pagination" aria-label="Reservation history pages">
+      {% if page > 1 %}
+        <a class="pagination-arrow"
+           href="{{ url_for('reservations.reservation_history', page=page-1, status=status, book=book, reader=reader) }}"
+           aria-label="Previous page">←</a>
+      {% else %}
+        <span class="pagination-arrow disabled" aria-disabled="true">←</span>
+      {% endif %}
+      <span class="pagination-count" aria-label="Page {{ page }} of {{ total_pages }}">{{ page }} / {{ total_pages }}</span>
+      {% if page < total_pages %}
+        <a class="pagination-arrow"
+           href="{{ url_for('reservations.reservation_history', page=page+1, status=status, book=book, reader=reader) }}"
+           aria-label="Next page">→</a>
+      {% else %}
+        <span class="pagination-arrow disabled" aria-disabled="true">→</span>
+      {% endif %}
+    </nav>
+  {% endif %}
 {% endblock %}

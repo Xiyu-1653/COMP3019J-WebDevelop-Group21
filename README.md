@@ -197,7 +197,22 @@ def return_copy(barcode):
 
 ### Reservations
 
-Keep `reservation_management/` with `queue`, `allocation`, `collection` and `expiration`. `/my/reservations?title_id=` uses the FIFO queue.
+Reservation rules live in `app/services/reservation_queue.py`,
+`app/services/reservation_allocation.py`,
+`app/services/reservation_collection.py` and
+`app/services/reservation_expiration.py`.
+
+Run the daily reservation check to expire uncollected holds, pass the copy to the next reader and create 24-hour reminders:
+
+```powershell
+python scripts/expire_reservations.py
+```
+
+Schedule it once a day at 23:00 with cron, a systemd timer or Windows Task
+Scheduler. The run expires every ready reservation whose deadline date is
+today or earlier, including a deadline later the same evening (for example
+23:30). The script works from the repository root and does not need Flask
+running.
 
 After a database change on `main` (for example `title.cover_url`), merge `main` into your branch and reload the sample data:
 

@@ -2,6 +2,7 @@
 
 from flask import (
     Blueprint,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -12,6 +13,7 @@ from flask import (
 
 from app.blueprints.auth import librarian_required, login_required, role_required
 from app.db import connect
+from app.security import csrf_is_valid, reject_csrf
 from app.services import (
     reservation_allocation as allocation,
     reservation_collection as collection,
@@ -31,6 +33,19 @@ def load_reservations():
         "collection": collection,
         "expiration": expiration,
     }
+
+
+def _history_redirect():
+    """Return to the reservation list with the current filters and page."""
+    return redirect(
+        url_for(
+            "reservations.reservation_history",
+            status=request.args.get("status", ""),
+            book=request.args.get("book", ""),
+            reader=request.args.get("reader", ""),
+            page=request.args.get("page", 1, type=int) or 1,
+        )
+    )
 
 
 @reservations_bp.get("/my/reservations")
@@ -66,28 +81,32 @@ def my_reservations():
     except Exception as exc:
         error = str(exc)
 
-    expired_rows = [row for row in reservation_rows if row["status"] == "expired"]
-    reservation_rows = [row for row in reservation_rows if row["status"] != "expired"]
+    processed_rows = [
+        row for row in reservation_rows
+        if row["status"] in ("fulfilled", "cancelled", "expired")
+    ]
+    reservation_rows = [
+        row for row in reservation_rows
+        if row["status"] in ("waiting", "ready")
+    ]
 
-    has_active = any(
-        row["status"] in ("waiting", "ready") for row in reservation_rows
-    )
+    has_active = bool(reservation_rows)
     return render_template(
         "reservations/index.html",
         reservation_rows=reservation_rows,
-        expired_rows=expired_rows,
+        processed_rows=processed_rows,
         has_active=has_active,
         error=error,
     )
 
 
-RESERVATION_HISTORY_LIMIT = 200
+RESERVATION_PAGE_SIZE = 10
 
 
 @reservations_bp.get("/desk/reservations")
 @librarian_required
 def reservation_history():
-    """Read-only list of reservation records, oldest first."""
+    """Read-only list of reservation records, newest first."""
     reservations = load_reservations()
     if reservations is None:
         return render_template(
@@ -102,17 +121,33 @@ def reservation_history():
     reader = request.args.get("reader", "").strip()
     if status not in reservations["queue"].RESERVATION_STATUSES:
         status = ""
+    page = request.args.get("page", 1, type=int)
+    if not page or page < 1:
+        page = 1
 
     rows = []
+    total = 0
+    total_pages = 1
     error = None
     try:
         with reservations["connect"]() as connection, connection.cursor() as cursor:
+            total = reservations["queue"].count_reservations(
+                cursor,
+                status=status or None,
+                book=book or None,
+                reader=reader or None,
+            )
+            total_pages = max(
+                1, (total + RESERVATION_PAGE_SIZE - 1) // RESERVATION_PAGE_SIZE
+            )
+            page = min(page, total_pages)
             rows = reservations["queue"].get_reservation_history(
                 cursor,
                 status=status or None,
                 book=book or None,
                 reader=reader or None,
-                limit=RESERVATION_HISTORY_LIMIT,
+                limit=RESERVATION_PAGE_SIZE,
+                offset=(page - 1) * RESERVATION_PAGE_SIZE,
             )
     except Exception as exc:
         error = str(exc)
@@ -123,7 +158,9 @@ def reservation_history():
         status=status,
         book=book,
         reader=reader,
-        limit=RESERVATION_HISTORY_LIMIT,
+        page=page,
+        total=total,
+        total_pages=total_pages,
         error=error,
     )
 
@@ -141,6 +178,8 @@ def reservation_history_old():
 @role_required("reader")
 def place_hold(title_id):
     """Put the signed-in reader at the back of a title's FIFO queue."""
+    if not csrf_is_valid():
+        return reject_csrf()
     reservations = load_reservations()
     if reservations is None:
         flash("Placing a reservation is not implemented yet.")
@@ -203,7 +242,7 @@ def place_hold(title_id):
 
 
 def _cancel_reservations(reservation_ids):
-    """Cancel the signed-in reader's reservations in one transaction."""
+    """Cancel each reservation separately so one failure does not block the rest."""
     reservations = load_reservations()
     if reservations is None:
         flash("Cancelling a reservation is not implemented yet.")
@@ -211,22 +250,32 @@ def _cancel_reservations(reservation_ids):
     if session.get("role") != "reader":
         flash("Reservations belong to reader accounts.")
         return
-    try:
-        with reservations["connect"]() as connection, connection.cursor() as cursor:
-            for reservation_id in reservation_ids:
+
+    cancelled = 0
+    errors = []
+    for reservation_id in reservation_ids:
+        try:
+            with reservations["connect"]() as connection, connection.cursor() as cursor:
                 reservations["collection"].cancel_reservation(
                     cursor, reservation_id, session["user_id"]
                 )
-            connection.commit()
-    except Exception as exc:
-        flash(str(exc))
-        return
-    flash(f"Cancelled {len(reservation_ids)} reservation(s).")
+                connection.commit()
+        except Exception as exc:
+            errors.append(str(exc))
+        else:
+            cancelled += 1
+
+    if cancelled:
+        flash(f"Cancelled {cancelled} reservation(s).")
+    for message in errors:
+        flash(message)
 
 
 @reservations_bp.post("/reservations/cancel")
 @login_required
 def cancel_selected():
+    if not csrf_is_valid():
+        return reject_csrf()
     raw_ids = request.form.getlist("reservation_ids")
     reservation_ids = []
     for value in raw_ids:
@@ -244,6 +293,8 @@ def cancel_selected():
 @reservations_bp.post("/reservations/<int:reservation_id>/cancel")
 @login_required
 def cancel(reservation_id):
+    if not csrf_is_valid():
+        return reject_csrf()
     _cancel_reservations([reservation_id])
     return redirect(url_for("reservations.my_reservations"))
 
@@ -251,7 +302,6 @@ def cancel(reservation_id):
 @reservations_bp.post("/desk/collect")
 @librarian_required
 def collect():
-    from app.security import csrf_is_valid, reject_csrf
     from app.services.circulation_collection import collect as collect_copy
     from app.services.circulation_service import DeskError
 
@@ -260,15 +310,64 @@ def collect():
     reservation_id = request.form.get("reservation_id", type=int)
     if reservation_id is None or reservation_id <= 0:
         flash("Please select a valid reservation.")
-        return redirect(url_for("reservations.reservation_history"))
+        return _history_redirect()
     try:
         collect_copy(reservation_id, session["user_id"])
     except DeskError as exc:
         flash(str(exc))
     except Exception:
-        from flask import current_app
         current_app.logger.exception("Reservation checkout failed")
         flash("Could not confirm collection. Refresh the reservation list before retrying.")
     else:
         flash("Reserved copy collected.")
-    return redirect(url_for("reservations.reservation_history"))
+    return _history_redirect()
+
+
+@reservations_bp.post("/desk/reservations/<int:reservation_id>/cancel")
+@librarian_required
+def cancel_for_reader(reservation_id):
+    """Cancel a reservation on the reader's behalf."""
+    if not csrf_is_valid():
+        return reject_csrf()
+    reservations = load_reservations()
+    try:
+        with reservations["connect"]() as connection, connection.cursor() as cursor:
+            reservations["collection"].cancel_reservation_as_librarian(
+                cursor, reservation_id
+            )
+            connection.commit()
+    except collection.ReservationError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Librarian reservation cancellation failed")
+        flash("Could not cancel the reservation. Refresh the list before retrying.")
+    else:
+        flash("Reservation cancelled.")
+    return _history_redirect()
+
+
+@reservations_bp.post("/desk/reservations/<int:reservation_id>/extend")
+@librarian_required
+def extend_reservation(reservation_id):
+    """Add days to a ready reservation's collection deadline."""
+    if not csrf_is_valid():
+        return reject_csrf()
+    days = request.form.get("days", 3, type=int)
+    if days is None or days < 1 or days > 30:
+        flash("Choose between 1 and 30 extra days.")
+        return _history_redirect()
+    reservations = load_reservations()
+    try:
+        with reservations["connect"]() as connection, connection.cursor() as cursor:
+            new_deadline = reservations["collection"].extend_collection_deadline(
+                cursor, reservation_id, days
+            )
+            connection.commit()
+    except collection.ReservationError as exc:
+        flash(str(exc))
+    except Exception:
+        current_app.logger.exception("Reservation extension failed")
+        flash("Could not extend the reservation. Refresh the list before retrying.")
+    else:
+        flash(f"Collection deadline extended to {new_deadline}.")
+    return _history_redirect()

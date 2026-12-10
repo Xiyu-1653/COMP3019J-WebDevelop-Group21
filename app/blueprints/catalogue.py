@@ -4,7 +4,8 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from app.blueprints.auth import librarian_required, login_required
 from app.db import connect
-from app.services import catalogue_queries as queries
+from app.security import csrf_is_valid, reject_csrf
+from app.services import catalogue_queries as queries, reservation_allocation
 
 catalogue_bp = Blueprint("catalogue", __name__)
 
@@ -17,6 +18,11 @@ def load_catalogue():
     return {"connect": connect, "queries": queries}
 
 
+def load_reservations():
+    """Return the reservation service used by these routes."""
+    return {"allocation": reservation_allocation}
+
+
 def _placeholder(heading, detail):
     return render_template(
         "placeholder.html",
@@ -24,6 +30,15 @@ def _placeholder(heading, detail):
         module="Catalogue Management",
         detail=detail,
     )
+
+
+def _allocate_if_available(cursor, copy_id, status):
+    """Give a newly available copy to the next reader waiting for it."""
+    if status != "available":
+        return
+    reservations = load_reservations()
+    if reservations is not None:
+        reservations["allocation"].allocate_available_copy(cursor, copy_id)
 
 
 def _filter_args(q, field, category, available_only):
@@ -199,6 +214,8 @@ def edit_title(title_id):
 @catalogue_bp.post("/titles")
 @librarian_required
 def create_title():
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Adding a title is not implemented yet.")
@@ -226,6 +243,8 @@ def create_title():
 @catalogue_bp.post("/titles/<int:title_id>")
 @librarian_required
 def update_title(title_id):
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Editing a title is not implemented yet.")
@@ -254,6 +273,8 @@ def update_title(title_id):
 @catalogue_bp.post("/copies")
 @librarian_required
 def create_copy():
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Registering a copy is not implemented yet.")
@@ -274,13 +295,14 @@ def create_copy():
             if title_id is None:
                 error = "That title does not exist."
             else:
-                catalogue["queries"].create_copy(
+                copy_id = catalogue["queries"].create_copy(
                     cursor,
                     title_id=title_id,
                     barcode=form["barcode"],
                     status=form["status"],
                     location=form["location"],
                 )
+                _allocate_if_available(cursor, copy_id, form["status"])
                 connection.commit()
     except Exception as exc:
         error = str(exc)
@@ -294,19 +316,23 @@ def create_copy():
 @catalogue_bp.post("/copies/<int:copy_id>/status")
 @librarian_required
 def update_copy_status(copy_id):
+    if not csrf_is_valid():
+        return reject_csrf()
     catalogue = load_catalogue()
     if catalogue is None:
         flash("Updating copy status is not implemented yet.")
         return redirect(url_for("catalogue.inventory"))
     title_id = request.form.get("title_id", type=int)
+    new_status = request.form.get("status", "")
     try:
         with catalogue["connect"]() as connection, connection.cursor() as cursor:
             catalogue["queries"].update_copy_status(
                 cursor,
                 copy_id,
-                request.form.get("status", ""),
+                new_status,
                 location=request.form.get("location", ""),
             )
+            _allocate_if_available(cursor, copy_id, new_status)
             connection.commit()
     except Exception as exc:
         flash(str(exc))

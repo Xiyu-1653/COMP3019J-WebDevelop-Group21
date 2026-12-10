@@ -27,7 +27,35 @@ class BorrowReturnTests(unittest.TestCase):
         for status in ['borrowed','reserved','damaged','lost','under_repair']:
             with self.subTest(status=status):
                 with self.assertRaisesRegex(service.DeskError,'unavailable'):
-                    service._issue_loan(self.cursor(),2,9,{'status':status})
+                    service._issue_loan(
+                        self.cursor(),2,9,
+                        {'status':status,'copy_id':1,'title_id':1},
+                    )
+
+    def test_borrowing_own_reserved_copy_fulfills_reservation(self):
+        c=MagicMock()
+        c.fetchone.side_effect=[
+            {'reader_category':'undergraduate'},
+            {'reservation_id':7},
+            None,
+        ]
+        c.fetchall.return_value=[]
+        service._issue_loan(c,2,9,{'status':'reserved','copy_id':4,'title_id':1})
+        sql=' '.join(x.args[0] for x in c.execute.call_args_list)
+        self.assertIn('INSERT INTO loan',sql)
+        self.assertIn("status = 'fulfilled'",sql)
+        fulfill=[x for x in c.execute.call_args_list if 'UPDATE reservation' in x.args[0]][0]
+        self.assertEqual(fulfill.args[1],(7,))
+
+    def test_reserved_copy_belongs_to_another_reader(self):
+        c=MagicMock()
+        c.fetchone.side_effect=[{'reader_category':'undergraduate'},None]
+        with self.assertRaisesRegex(service.DeskError,'unavailable'):
+            service._issue_loan(c,2,9,{'status':'reserved','copy_id':4,'title_id':1})
+        self.assertNotIn(
+            'INSERT INTO loan',
+            ' '.join(x.args[0] for x in c.execute.call_args_list),
+        )
 
     def test_overdue_reader_rejected(self):
         c=self.cursor(loans=[{'title_id':3,'overdue':1}])

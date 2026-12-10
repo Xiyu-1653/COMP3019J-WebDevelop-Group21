@@ -5,8 +5,13 @@ from app.services.reservation_queue import get_first_waiting_reservation
 REMINDER_MESSAGE = "Your reserved copy must be collected within 24 hours."
 
 
-def process_expired_reservations(cursor):
+def process_expired_reservations(cursor, whole_day=False):
     """Expire overdue reservations and pass copies along in FIFO order.
+
+    By default only deadlines that have already passed are expired. With
+    ``whole_day=True``, every ready reservation whose deadline date is today
+    or earlier is expired, including later tonight. The daily 23:00 script
+    uses this so a single run handles all of that day's expirations.
 
     Returns the number expired. The caller owns the transaction.
     """
@@ -19,11 +24,16 @@ def process_expired_reservations(cursor):
         raise ValueError("Missing collection_window_days configuration.")
     collection_days = int(config["config_value"])
 
+    deadline_filter = (
+        "DATE(collect_deadline) <= CURDATE()"
+        if whole_day
+        else "collect_deadline <= NOW()"
+    )
     cursor.execute(
-        """
+        f"""
         SELECT reservation_id, reader_id, title_id, allocated_copy_id
         FROM reservation
-        WHERE status = 'ready' AND collect_deadline <= NOW()
+        WHERE status = 'ready' AND {deadline_filter}
         ORDER BY collect_deadline, reservation_id
         FOR UPDATE
         """

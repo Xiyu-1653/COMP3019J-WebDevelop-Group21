@@ -128,6 +128,99 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(response.status_code,302)
         self.assertIn('/desk/reservations',response.location)
 
+    def test_reservation_history_paginates_ten_per_page(self):
+        self.login_session('librarian')
+        connection=MagicMock()
+        cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        queue_service=MagicMock()
+        queue_service.RESERVATION_STATUSES=(
+            'waiting','ready','fulfilled','cancelled','expired'
+        )
+        queue_service.count_reservations.return_value=25
+        queue_service.get_reservation_history.return_value=[]
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service}):
+            response=self.client.get('/desk/reservations?page=2&status=waiting')
+        self.assertEqual(response.status_code,200)
+        queue_service.count_reservations.assert_called_once_with(
+            cursor,status='waiting',book=None,reader=None
+        )
+        queue_service.get_reservation_history.assert_called_once_with(
+            cursor,status='waiting',book=None,reader=None,limit=10,offset=10
+        )
+        self.assertIn(b'2 / 3',response.data)
+
+    def test_history_renders_librarian_actions(self):
+        self.login_session('librarian')
+        connection=MagicMock()
+        cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        queue_service=MagicMock()
+        queue_service.RESERVATION_STATUSES=(
+            'waiting','ready','fulfilled','cancelled','expired'
+        )
+        queue_service.count_reservations.return_value=2
+        queue_service.get_reservation_history.return_value=[
+            {'reservation_id':1,'status':'ready','username':'alice','title':'Book',
+             'reserved_at':'2026-12-10','collect_deadline':'2026-12-13',
+             'copy_barcode':'KB-1','row_number':1},
+            {'reservation_id':2,'status':'waiting','username':'bob','title':'Book',
+             'reserved_at':'2026-12-09','collect_deadline':None,
+             'copy_barcode':None,'row_number':2},
+        ]
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'queue':queue_service}):
+            response=self.client.get('/desk/reservations')
+        self.assertEqual(response.status_code,200)
+        body=response.data
+        self.assertIn(b'/desk/collect',body)
+        self.assertIn(b'/desk/reservations/1/extend',body)
+        self.assertIn(b'/desk/reservations/1/cancel',body)
+        self.assertIn(b'/desk/reservations/2/cancel',body)
+        self.assertNotIn(b'/desk/reservations/2/extend',body)
+
+    def test_librarian_can_cancel_and_extend_from_history(self):
+        self.login_session('librarian')
+        connection=MagicMock()
+        cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        service=MagicMock()
+        service.extend_collection_deadline.return_value='2026-12-15 12:00:00'
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'collection':service}):
+            response=self.post_auth(
+                '/desk/reservations/7/cancel?page=2&status=ready&book=Alg&reader=alice'
+            )
+            self.assertEqual(response.status_code,302)
+            self.assertIn('page=2',response.location)
+            self.assertIn('status=ready',response.location)
+            service.cancel_reservation_as_librarian.assert_called_once_with(cursor,7)
+            response=self.post_auth(
+                '/desk/reservations/8/extend?page=1',
+                data={'days':'3'},
+            )
+            self.assertEqual(response.status_code,302)
+            service.extend_collection_deadline.assert_called_once_with(cursor,8,3)
+        self.assertEqual(connection.commit.call_count,2)
+
+    def test_admin_reservation_actions_require_csrf(self):
+        self.login_session('librarian')
+        with patch('app.blueprints.reservations.load_reservations') as load:
+            for path in [
+                '/desk/reservations/7/cancel',
+                '/desk/reservations/7/extend',
+            ]:
+                with self.subTest(path=path):
+                    self.assertEqual(self.client.post(path).status_code,400)
+        load.assert_not_called()
+
     def test_reader_can_cancel_selected_reservations(self):
         self.login_session()
         connection=MagicMock()
@@ -138,11 +231,32 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.reservations.load_reservations',
                    return_value={'connect':MagicMock(return_value=connection),
                                  'collection':service}):
-            response=self.client.post('/reservations/cancel',
-                                      data={'reservation_ids':['1','2']})
+            response=self.post_auth('/reservations/cancel',
+                                    data={'reservation_ids':['1','2']})
         self.assertEqual(response.status_code,302)
         self.assertEqual(service.cancel_reservation.call_count,2)
-        connection.commit.assert_called_once()
+        self.assertEqual(connection.commit.call_count,2)
+
+    def test_cancel_keeps_going_when_one_reservation_fails(self):
+        self.login_session()
+        connection=MagicMock()
+        cursor=MagicMock()
+        connection.__enter__.return_value=connection
+        connection.cursor.return_value.__enter__.return_value=cursor
+        service=MagicMock()
+        service.cancel_reservation.side_effect=[Exception('already gone'),None]
+        with patch('app.blueprints.reservations.load_reservations',
+                   return_value={'connect':MagicMock(return_value=connection),
+                                 'collection':service}):
+            response=self.post_auth('/reservations/cancel',
+                                    data={'reservation_ids':['1','2']})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(service.cancel_reservation.call_count,2)
+        self.assertEqual(connection.commit.call_count,1)
+        with self.client.session_transaction() as s:
+            messages=' '.join(text for _category,text in s.get('_flashes',[]))
+        self.assertIn('Cancelled 1',messages)
+        self.assertIn('already gone',messages)
 
     def test_user_menu_shows_messages_and_unread_indicator(self):
         self.login_session()
@@ -164,7 +278,7 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.reservations.load_reservations',
                    return_value={'connect':MagicMock(return_value=connection),
                                  'queue':queue_service,'allocation':allocation}):
-            response=self.client.post('/title/2/reserve')
+            response=self.post_auth('/title/2/reserve')
         self.assertEqual(response.status_code,302)
         self.assertTrue(response.location.endswith('/my/reservations'))
         queue_service.create_reservation.assert_called_once_with(cursor,2,2)
@@ -181,18 +295,38 @@ class RouteTests(unittest.TestCase):
         with patch('app.blueprints.reservations.load_reservations',
                    return_value={'connect':MagicMock(return_value=connection),
                                  'queue':queue_service,'allocation':MagicMock()}):
-            response=self.client.post('/title/2/reserve')
+            response=self.post_auth('/title/2/reserve')
         self.assertEqual(response.status_code,302)
         self.assertTrue(response.location.endswith('/my/reservations'))
         queue_service.create_reservation.assert_not_called()
 
-    def test_expired_reservations_are_collected_in_separate_module(self):
+    def test_reservation_writes_require_csrf(self):
+        self.login_session()
+        with patch('app.blueprints.reservations.load_reservations') as load:
+            self.assertEqual(self.client.post('/title/2/reserve').status_code,400)
+            self.assertEqual(
+                self.client.post('/reservations/cancel',
+                                 data={'reservation_ids':['1']}).status_code,
+                400,
+            )
+            self.assertEqual(
+                self.client.post('/reservations/1/cancel').status_code,400
+            )
+        load.assert_not_called()
+
+    def test_processed_reservations_are_separated_from_active(self):
         self.login_session()
         rows=[
-            {'reservation_id':1,'title_id':2,'title':'Active Book','author':'A',
+            {'reservation_id':1,'title_id':2,'title':'Waiting Book','author':'A',
              'status':'waiting','reserved_at':'2026-12-01','collect_deadline':None,'queue_position':1},
-            {'reservation_id':2,'title_id':3,'title':'Expired Book','author':'B',
-             'status':'expired','reserved_at':'2026-11-01','collect_deadline':None,'queue_position':None},
+            {'reservation_id':2,'title_id':3,'title':'Ready Book','author':'B',
+             'status':'ready','reserved_at':'2026-12-02','collect_deadline':'2026-12-05','queue_position':None},
+            {'reservation_id':3,'title_id':4,'title':'Fulfilled Book','author':'C',
+             'status':'fulfilled','reserved_at':'2026-11-03','collect_deadline':None,'queue_position':None},
+            {'reservation_id':4,'title_id':5,'title':'Cancelled Book','author':'D',
+             'status':'cancelled','reserved_at':'2026-11-04','collect_deadline':None,'queue_position':None},
+            {'reservation_id':5,'title_id':6,'title':'Expired Book','author':'E',
+             'status':'expired','reserved_at':'2026-11-05','collect_deadline':None,'queue_position':None},
         ]
         connection=MagicMock()
         connection.__enter__.return_value=connection
@@ -203,11 +337,14 @@ class RouteTests(unittest.TestCase):
                                  'expiration':MagicMock(),'queue':queue_service}):
             response=self.client.get('/my/reservations')
         self.assertEqual(response.status_code,200)
+        self.assertIn(b'name="csrf_token"',response.data)
         body=response.data.decode()
-        main_part,expired_part=body.split('Expired reservations',1)
-        self.assertIn('Active Book',main_part)
-        self.assertNotIn('Expired Book',main_part)
-        self.assertIn('Expired Book',expired_part)
+        main_part,processed_part=body.split('Processed reservations',1)
+        self.assertIn('Waiting Book',main_part)
+        self.assertIn('Ready Book',main_part)
+        for title in ['Fulfilled Book','Cancelled Book','Expired Book']:
+            self.assertNotIn(title,main_part)
+            self.assertIn(title,processed_part)
 
 
 class CatalogueRouteTests(unittest.TestCase):
@@ -219,7 +356,13 @@ class CatalogueRouteTests(unittest.TestCase):
 
     def login_session(self,role='reader'):
         with self.client.session_transaction() as s:
-            s.update(user_id=2,username='test',role=role,reader_category='undergraduate' if role=='reader' else None)
+            s.update(user_id=2,username='test',role=role,reader_category='undergraduate' if role=='reader' else None,_account_csrf='test-csrf')
+
+    def post(self,path,data=None):
+        payload={'csrf_token':'test-csrf'}
+        if data:
+            payload.update(data)
+        return self.client.post(path,data=payload)
 
     def _catalogue(self, queries=None):
         return patch(
@@ -259,7 +402,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries=MagicMock()
         with self._catalogue(queries):
             self.assertEqual(
-                self.client.post('/titles',data={'isbn':'1','title':'T','author':'A','category':'C'}).status_code,
+                self.post('/titles',data={'isbn':'1','title':'T','author':'A','category':'C'}).status_code,
                 302,
             )
         queries.create_title.assert_called_once()
@@ -271,7 +414,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.create_title.side_effect=CatalogueError('ISBN is required.')
         with self._catalogue(queries):
             self.assertEqual(
-                self.client.post('/titles',data={'isbn':'','title':'T','author':'A','category':'C'}).status_code,
+                self.post('/titles',data={'isbn':'','title':'T','author':'A','category':'C'}).status_code,
                 302,
             )
         self.assertIn('ISBN is required.', self._flashes())
@@ -280,14 +423,37 @@ class CatalogueRouteTests(unittest.TestCase):
         self.login_session('librarian')
         queries=MagicMock()
         queries.find_title_id_by_name.return_value=1
-        with self._catalogue(queries):
+        queries.create_copy.return_value=42
+        allocation=MagicMock()
+        with self._catalogue(queries), patch(
+            'app.blueprints.catalogue.load_reservations',
+            return_value={'allocation':allocation},
+        ):
             self.assertEqual(
-                self.client.post('/copies',data={'title':'Clean Code','barcode':'KB-1','status':'available'}).status_code,
+                self.post('/copies',data={'title':'Clean Code','barcode':'KB-1','status':'available'}).status_code,
                 302,
             )
         queries.find_title_id_by_name.assert_called_once()
         queries.create_copy.assert_called_once()
+        allocation.allocate_available_copy.assert_called_once()
+        self.assertEqual(allocation.allocate_available_copy.call_args.args[1],42)
         self.assertIn('Copy registered.', self._flashes())
+
+    def test_create_nonavailable_copy_does_not_allocate(self):
+        self.login_session('librarian')
+        queries=MagicMock()
+        queries.find_title_id_by_name.return_value=1
+        queries.create_copy.return_value=42
+        allocation=MagicMock()
+        with self._catalogue(queries), patch(
+            'app.blueprints.catalogue.load_reservations',
+            return_value={'allocation':allocation},
+        ):
+            self.assertEqual(
+                self.post('/copies',data={'title':'Clean Code','barcode':'KB-2','status':'damaged'}).status_code,
+                302,
+            )
+        allocation.allocate_available_copy.assert_not_called()
 
     def test_create_copy_unknown_title_preserves_input(self):
         self.login_session('librarian')
@@ -296,7 +462,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.get_all_titles.return_value=[]
         queries.get_categories.return_value=[]
         with self._catalogue(queries):
-            response=self.client.post(
+            response=self.post(
                 '/copies',
                 data={'title':'No Such Book','barcode':'KB-123','status':'available','location':''},
             )
@@ -315,10 +481,25 @@ class CatalogueRouteTests(unittest.TestCase):
         )
         with self._catalogue(queries):
             self.assertEqual(
-                self.client.post('/copies/2/status',data={'title_id':'1','status':'lost','location':''}).status_code,
+                self.post('/copies/2/status',data={'title_id':'1','status':'lost','location':''}).status_code,
                 302,
             )
         self.assertIn('on loan or reserved', self._flashes())
+
+    def test_update_copy_status_available_allocates(self):
+        self.login_session('librarian')
+        queries=MagicMock()
+        allocation=MagicMock()
+        with self._catalogue(queries), patch(
+            'app.blueprints.catalogue.load_reservations',
+            return_value={'allocation':allocation},
+        ):
+            self.assertEqual(
+                self.post('/copies/2/status',data={'title_id':'1','status':'available','location':''}).status_code,
+                302,
+            )
+        allocation.allocate_available_copy.assert_called_once()
+        self.assertEqual(allocation.allocate_available_copy.call_args.args[1],2)
 
     def test_reader_cannot_invoke_catalogue_mutations(self):
         self.login_session('reader')
@@ -326,7 +507,7 @@ class CatalogueRouteTests(unittest.TestCase):
         with self._catalogue(queries):
             for path in ['/titles','/titles/1','/copies','/copies/1/status']:
                 with self.subTest(path=path):
-                    self.assertEqual(self.client.post(path).status_code,302)
+                    self.assertEqual(self.post(path).status_code,302)
         queries.create_title.assert_not_called()
         queries.update_title.assert_not_called()
         queries.create_copy.assert_not_called()

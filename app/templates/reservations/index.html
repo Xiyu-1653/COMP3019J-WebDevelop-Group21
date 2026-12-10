@@ -14,6 +14,7 @@
 
   <form id="reservation-cancel-form" method="post"
         action="{{ url_for('reservations.cancel_selected') }}">
+    <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
     <div id="reservation-list" class="reservation-list">
       <div class="table-container"><table class="data">
         <thead>
@@ -52,7 +53,7 @@
             <tr><td colspan="5">You have no active reservations.</td></tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
 
       <div class="edit-actions">
         <button type="submit" id="reservation-cancel-button" disabled>Cancel selected</button>
@@ -60,9 +61,12 @@
     </div>
   </form>
 
-  {% if expired_rows %}
-    <section class="expired-reservations" aria-labelledby="expired-reservations-heading">
-      <h2 id="expired-reservations-heading">Expired reservations</h2>
+  {% if processed_rows %}
+    <section class="processed-reservations" aria-labelledby="processed-reservations-heading">
+      <h2 id="processed-reservations-heading">Processed reservations</h2>
+      <p class="module-label">
+        Collected, cancelled and expired reservations are kept here.
+      </p>
       <div class="table-container"><table class="data">
         <thead>
           <tr>
@@ -72,7 +76,7 @@
           </tr>
         </thead>
         <tbody>
-          {% for row in expired_rows %}
+          {% for row in processed_rows %}
             <tr>
               <td>{{ row.title }}<br>{{ row.author }}</td>
               <td>{{ row.reserved_at }}</td>
@@ -80,7 +84,7 @@
             </tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
     </section>
   {% endif %}
 
