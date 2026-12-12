@@ -331,3 +331,58 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.update_title.assert_not_called()
         queries.create_copy.assert_not_called()
         queries.update_copy_status.assert_not_called()
+
+    def test_catalogue_index_passes_search_and_filters_to_queries(self):
+        self.login_session('reader')
+        queries = MagicMock()
+        queries.get_categories.return_value = []
+        queries.count_titles_matching.return_value = 0
+        queries.search_titles.return_value = []
+        with self._catalogue(queries):
+            response = self.client.get(
+                '/catalogue?q=algo&field=title&category=Computing&available=1'
+            )
+        self.assertEqual(response.status_code, 200)
+        count_kwargs = queries.count_titles_matching.call_args.kwargs
+        self.assertEqual(count_kwargs['q'], 'algo')
+        self.assertEqual(count_kwargs['field'], 'title')
+        self.assertEqual(count_kwargs['category'], 'Computing')
+        self.assertTrue(count_kwargs['available_only'])
+        search_kwargs = queries.search_titles.call_args.kwargs
+        self.assertEqual(search_kwargs['q'], 'algo')
+        self.assertEqual(search_kwargs['field'], 'title')
+        self.assertEqual(search_kwargs['category'], 'Computing')
+        self.assertTrue(search_kwargs['available_only'])
+        self.assertEqual(search_kwargs['limit'], 12)
+        self.assertEqual(search_kwargs['offset'], 0)
+
+    def test_catalogue_index_paginates_with_offset(self):
+        self.login_session('reader')
+        queries = MagicMock()
+        queries.get_categories.return_value = []
+        queries.count_titles_matching.return_value = 30  # 30 titles -> 3 pages
+        queries.search_titles.return_value = []
+        with self._catalogue(queries):
+            response = self.client.get('/catalogue?page=2')
+        self.assertEqual(response.status_code, 200)
+        search_kwargs = queries.search_titles.call_args.kwargs
+        self.assertEqual(search_kwargs['offset'], 12)
+        self.assertEqual(search_kwargs['limit'], 12)
+
+    def test_catalogue_pagination_links_preserve_filters(self):
+        self.login_session('reader')
+        queries = MagicMock()
+        queries.get_categories.return_value = []
+        queries.count_titles_matching.return_value = 30
+        queries.search_titles.return_value = []
+        with self._catalogue(queries):
+            response = self.client.get(
+                '/catalogue?q=algo&field=title&category=Computing&available=1'
+            )
+        html = response.get_data(as_text=True)
+        # Pagination links must keep the current search and filter parameters.
+        self.assertIn('page=2', html)
+        self.assertIn('q=algo', html)
+        self.assertIn('field=title', html)
+        self.assertIn('category=Computing', html)
+        self.assertIn('available=1', html)
