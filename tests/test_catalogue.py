@@ -7,6 +7,7 @@ Requires a reachable MySQL database (``DATABASE_URL`` in ``.env``, or the
 """
 
 import os
+import threading
 import unittest
 
 from pymysql.err import IntegrityError
@@ -341,3 +342,119 @@ class CatalogueWriteTests(unittest.TestCase):
         finally:
             connection.rollback()
             connection.close()
+
+    def test_concurrent_same_barcode_one_succeeds_one_fails(self):
+        """Two admins entering the same barcode at once: the DB unique key,
+        not the app-level pre-check, is what stops the duplicate."""
+        barcode = "KB-RACE-001"
+        connection_a = connect()
+        connection_b = connect()
+        ready = threading.Event()
+        outcome = {}
+
+        def insert_from_admin_b():
+            try:
+                with connection_b.cursor() as cursor:
+                    # The app pre-check sees no committed row, so it passes.
+                    cursor.execute(
+                        "SELECT 1 FROM copy WHERE barcode = %s LIMIT 1", (barcode,)
+                    )
+                    outcome["precheck_saw_row"] = cursor.fetchone() is not None
+                    ready.set()
+                    cursor.execute(
+                        "INSERT INTO copy (title_id, barcode, status) "
+                        "VALUES (1, %s, 'available')",
+                        (barcode,),
+                    )
+                connection_b.commit()
+                outcome["committed"] = True
+            except Exception as exc:  # noqa: BLE001
+                outcome["error"] = exc
+
+        try:
+            # Admin A inserts the barcode but has not committed yet.
+            with connection_a.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO copy (title_id, barcode, status) "
+                    "VALUES (1, %s, 'available')",
+                    (barcode,),
+                )
+
+            thread = threading.Thread(target=insert_from_admin_b)
+            thread.start()
+            self.assertTrue(ready.wait(timeout=10), "admin B never reached its pre-check")
+            connection_a.commit()  # make admin A's row visible / release the lock
+            thread.join(timeout=10)
+            self.assertFalse(thread.is_alive(), "admin B did not finish")
+            self.assertFalse(outcome.get("precheck_saw_row"), "pre-check must not see the uncommitted row")
+            self.assertNotIn("committed", outcome, "both inserts must not succeed")
+            self.assertIsInstance(outcome.get("error"), IntegrityError)
+        finally:
+            # Roll back any uncommitted work, then remove the row admin A
+            # committed so the shared test database is left unchanged.
+            connection_a.rollback()
+            connection_b.rollback()
+            try:
+                with connection_a.cursor() as cursor:
+                    cursor.execute("DELETE FROM copy WHERE barcode = %s", (barcode,))
+                connection_a.commit()
+            except Exception:
+                connection_a.rollback()
+            finally:
+                connection_a.close()
+                connection_b.close()
+
+    def test_concurrent_copy_status_updates_are_serialised(self):
+        """Two admins updating the same copy at once: the FOR UPDATE row lock
+        serialises them so the last writer wins without a lost update."""
+        conn_a = connect()
+        conn_b = connect()
+        ready = threading.Event()
+        outcome = {}
+
+        def update_from_admin_b():
+            try:
+                with conn_b.cursor() as cursor:
+                    ready.set()
+                    queries.update_copy_status(cursor, 1, "lost")
+                conn_b.commit()
+                outcome["committed"] = True
+            except Exception as exc:  # noqa: BLE001
+                outcome["error"] = exc
+
+        try:
+            # Remember copy 1's original state so we can restore it afterwards.
+            with conn_a.cursor() as cursor:
+                cursor.execute("SELECT status, location FROM copy WHERE copy_id = 1")
+                original = cursor.fetchone()
+
+            with conn_a.cursor() as cursor:
+                queries.update_copy_status(cursor, 1, "damaged")
+
+            thread = threading.Thread(target=update_from_admin_b)
+            thread.start()
+            self.assertTrue(ready.wait(timeout=10), "admin B never started")
+            conn_a.commit()  # release the row lock / make admin A's update visible
+            thread.join(timeout=10)
+            self.assertFalse(thread.is_alive(), "admin B did not finish")
+            self.assertNotIn("error", outcome, outcome.get("error"))
+            self.assertTrue(outcome.get("committed"), "admin B's update should also succeed")
+
+            with conn_a.cursor() as cursor:
+                cursor.execute("SELECT status FROM copy WHERE copy_id = 1")
+                self.assertEqual(cursor.fetchone()["status"], "lost")
+        finally:
+            conn_a.rollback()
+            conn_b.rollback()
+            try:
+                with conn_a.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE copy SET status = %s, location = %s WHERE copy_id = 1",
+                        (original["status"], original["location"]),
+                    )
+                conn_a.commit()
+            except Exception:
+                conn_a.rollback()
+            finally:
+                conn_a.close()
+                conn_b.close()
