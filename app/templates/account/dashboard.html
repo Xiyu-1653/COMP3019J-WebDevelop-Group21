@@ -11,6 +11,19 @@
     <div class="flash" role="alert">Your account summary is temporarily unavailable. Please try again later.</div>
   {% else %}
     {% set s = data.summary %}
+    {% if s.graduation_days is defined and s.graduation_days is not none and s.graduation_days <= 30 %}
+      <div class="flash" role="status">
+        <strong>Graduation date: {{ s.graduation_date }}</strong>
+        {% if s.graduation_days > 0 %}({{ s.graduation_days }} day{{ 's' if s.graduation_days != 1 }} left){% endif %}
+        <br>
+        {% if s.graduation_days <= 14 %}
+          Borrowing and renewal are closed. You can still return books.
+        {% else %}
+          Borrowing and renewal stop 14 days before graduation. New due dates cannot exceed {{ s.graduation_date }}.
+        {% endif %}
+        <br>Please return all outstanding books and settle any unpaid fees.
+      </div>
+    {% endif %}
     <div class="library-layout">
       <div class="library-main">
         <div class="library-summary">

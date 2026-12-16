@@ -35,6 +35,7 @@ CREATE TABLE user (
     password_hash    VARCHAR(255) NOT NULL,
     role             ENUM('reader', 'librarian') NOT NULL,
     reader_category  ENUM('undergraduate', 'postgraduate', 'teaching_staff') NULL,
+    graduation_date DATE NULL,
     created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id),
     UNIQUE KEY uk_user_username (username),

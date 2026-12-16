@@ -34,6 +34,21 @@ The database lives in this repository as SQL files. After the team points `DATAB
 
 Running `init_db.py` again drops Know Book tables and reloads the sample data.
 
+For an existing database without `user.graduation_date`, run
+`database/05_graduation.sql` once instead of resetting the database.
+Set the expected date in MySQL for each student, for example:
+
+```sql
+UPDATE user SET graduation_date = '2027-06-30'
+WHERE username = 'example_student' AND reader_category IN ('undergraduate', 'postgraduate');
+```
+
+My Library shows a reminder from 30 days before graduation. New loans and
+renewals stop 14 days before graduation; earlier transactions cannot set a
+due time later than 23:59:59 on graduation day (database time). Changing the
+date does not rewrite existing loans. Staff and students with no date retain
+the normal rules.
+
 ## Demo accounts
 
 Password for every seed account: `KnowBook123`
@@ -46,6 +61,12 @@ Password for every seed account: `KnowBook123`
 | `carol` | teaching staff | Current 60-day loan |
 | `dave` | undergraduate | Reserved copy waiting for collection |
 | `eve` | undergraduate | Current loan on Algorithms |
+| `grad20` | postgraduate | Graduation in 20 days at setup; a 30-day loan is capped at graduation |
+| `grad10` | undergraduate | Graduation in 10 days at setup; checkout and renewal are closed |
+
+These are fixed dates relative to the day the demo accounts are created.
+On an existing local demo database, use the graduation demo INSERT in
+`database/02_seed.sql` once after migration. Do not rerun the entire seed file.
 
 ## Run the website
 

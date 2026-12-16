@@ -1,11 +1,14 @@
 """Reader loan queries and renewal rules, adapted from the account module."""
 
+from datetime import timedelta
+
 from app.db import connect
 from app.services.circulation_transactions import transaction
-from app.services.circulation_service import LOAN_RULES, _lock_copy
+from app.services.circulation_service import GRADUATION_BLOCK, GRADUATION_FIELDS, LOAN_RULES, _lock_copy
 
-LOAN_QUERY = """
+LOAN_QUERY = f"""
     SELECT
+        {GRADUATION_FIELDS},
         l.loan_id,
         l.borrowed_at,
         l.due_at,
@@ -21,6 +24,7 @@ LOAN_QUERY = """
         t.title,
         t.author
     FROM loan AS l
+    JOIN user AS u ON u.user_id = l.reader_id
     JOIN copy AS c USING (copy_id)
     JOIN title AS t USING (title_id)
     WHERE l.reader_id = %s
@@ -52,6 +56,12 @@ def _renewal_state(item):
         return False, "This loan has already been renewed once."
     if item.get("reserved"):
         return False, "This title has a waiting reservation."
+    remaining = item.get("graduation_days")
+    if remaining is not None:
+        if remaining <= 14:
+            return False, GRADUATION_BLOCK
+        if item["due_at"] >= item["graduation_deadline"]:
+            return False, "This loan already reaches the graduation deadline."
     return True, ""
 
 
@@ -77,10 +87,12 @@ def load_reader_loans(reader_id):
 def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
     """Extend an open loan once. Raises LookupError if it is not this reader's."""
     cursor.execute(
-        """
-        SELECT c.barcode
+        f"""
+        SELECT c.barcode, {GRADUATION_FIELDS}
         FROM loan AS l JOIN copy AS c USING (copy_id)
+        JOIN user AS u ON u.user_id = l.reader_id
         WHERE l.loan_id = %s AND l.reader_id = %s
+        FOR UPDATE OF u
         """,
         (loan_id, reader_id),
     )
@@ -116,6 +128,8 @@ def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
     )
     can_renew, reason = _renewal_state(
         {
+            **item,
+            "due_at": loan.get("due_at"),
             "returned_at": loan["returned_at"],
             "overdue": bool(loan["overdue"]),
             "renewal_count": int(loan["renewal_count"] or 0),
@@ -130,10 +144,13 @@ def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
     except (KeyError, TypeError, IndexError):
         raise AccountError("Your account does not have a borrowing period.") from None
 
+    capped = (item.get("graduation_days") is not None
+              and loan["due_at"] + timedelta(days=days) > item["graduation_deadline"])
+    due_sql = "%s" if capped else "DATE_ADD(due_at, INTERVAL %s DAY)"
     cursor.execute(
-        """
+        f"""
         UPDATE loan
-        SET due_at = DATE_ADD(due_at, INTERVAL %s DAY),
+        SET due_at = {due_sql},
             renewal_count = 1
         WHERE loan_id = %s
           AND reader_id = %s
@@ -141,11 +158,11 @@ def renew_loan_for_reader(cursor, loan_id, reader_id, reader_category):
           AND renewal_count = 0
           AND due_at >= NOW()
         """,
-        (days, loan_id, reader_id),
+        (item["graduation_deadline"] if capped else days, loan_id, reader_id),
     )
     if cursor.rowcount != 1:
         raise AccountError("This loan could not be renewed.")
-    return days
+    return None if capped else days
 
 
 def load_renew_loan(loan_id, reader_id, reader_category):

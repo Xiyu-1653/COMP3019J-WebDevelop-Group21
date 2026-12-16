@@ -154,6 +154,44 @@ class CirculationRaceTests(unittest.TestCase):
         service.self_borrow(self.reader_id, barcode)
         self.assertIsNotNone(self.active_loan(barcode))
 
+    def test_graduation_limits_and_return(self):
+        from app.services.account_summary import load_reader_dashboard
+
+        def set_date(days, category):
+            with connect() as db, db.cursor() as cur:
+                cur.execute("UPDATE user SET graduation_date = CURDATE() + INTERVAL %s DAY, "
+                            "reader_category = %s WHERE user_id = %s", (days, category, self.reader_id))
+                db.commit()
+
+        first, second = [copy[1] for copy in self.copies[:2]]
+        set_date(15, 'undergraduate')
+        summary = load_reader_dashboard(self.reader_id)['summary']
+        self.assertEqual(summary['graduation_days'], 15)
+        self.assertEqual(summary['on_loan'], 0)
+        service.self_borrow(self.reader_id, first)
+        loan_id = self.active_loan(first)['loan_id']
+        renewal.load_renew_loan(loan_id, self.reader_id, 'undergraduate')
+        set_date(15, 'postgraduate')
+        service.self_borrow(self.reader_id, second)
+        current, _ = renewal.load_reader_loans(self.reader_id)
+        self.assertEqual(len(current), 2)
+        for loan in current:
+            self.assertEqual(loan['due_at'], summary['graduation_deadline'])
+            self.assertFalse(loan['can_renew'])
+        second_id = self.active_loan(second)['loan_id']
+        with self.assertRaisesRegex(renewal.AccountError, 'graduation deadline'):
+            renewal.load_renew_loan(second_id, self.reader_id, 'postgraduate')
+        for days in (14, 0, -1):
+            set_date(days, 'postgraduate')
+            with self.assertRaisesRegex(service.DeskError, 'graduation'):
+                service.self_borrow(self.reader_id, self.copies[2][1])
+            with self.assertRaisesRegex(renewal.AccountError, 'graduation'):
+                renewal.load_renew_loan(second_id, self.reader_id, 'postgraduate')
+        service.return_copy(first, reader_id=self.reader_id, loan_id=loan_id)
+        self.assertIsNotNone(self.active_loan(first)['returned_at'])
+        set_date(-1, 'teaching_staff')
+        service.self_borrow(self.reader_id, self.copies[2][1])
+
     def test_exact_deadline_allows_borrow_and_renew_and_has_no_late_fee(self):
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)

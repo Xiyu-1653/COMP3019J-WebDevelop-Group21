@@ -25,7 +25,8 @@ def load_account(user_id):
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT user_id, username, role, reader_category, created_at
+            SELECT user_id, username, role, reader_category, created_at, graduation_date,
+                   DATE_SUB(graduation_date, INTERVAL 14 DAY) AS borrowing_cutoff
             FROM user
             WHERE user_id = %s
             """,

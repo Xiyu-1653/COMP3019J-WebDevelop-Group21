@@ -98,7 +98,7 @@ def main() -> None:
         conn.close()
 
     print("Know Book database is ready.")
-    print("Demo login: librarian / alice / bob / carol / dave / eve")
+    print("Demo login: librarian / alice / bob / carol / dave / eve / grad20 / grad10")
     print("Demo password for every seed account: KnowBook123")
 
 

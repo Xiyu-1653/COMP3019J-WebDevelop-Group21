@@ -21,6 +21,13 @@
           <dd>{{ (profile.reader_category or '') | replace('_', ' ') | title }}</dd>
         {% endif %}
         <dt>Account created</dt><dd>{{ profile.created_at }}</dd>
+        {% if profile.reader_category in ('undergraduate', 'postgraduate') %}
+          <dt>Graduation date</dt><dd>{{ profile.graduation_date or 'Not set' }}</dd>
+          {% if profile.graduation_date %}
+            <dt>Borrowing stops</dt><dd>{{ profile.borrowing_cutoff }} (including renewals)</dd>
+            <dt>Account access</dt><dd>You can still sign in and return books after graduation.</dd>
+          {% endif %}
+        {% endif %}
       </dl>
     </section>
     <section class="library-panel">

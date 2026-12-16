@@ -106,6 +106,16 @@ class AccountEntryTests(unittest.TestCase):
                      b"Self-service", b"My Reviews", b"Account Settings"]:
             self.assertIn(text, response.data)
 
+    def test_graduation_reminder_window(self):
+        self.sign_in()
+        for days in (None, 31, 30, 14, -1):
+            data = dashboard_data()
+            data["summary"].update(graduation_days=days, graduation_date="2027-06-30")
+            with patch("app.blueprints.account.load_reader_dashboard", return_value=data):
+                page = self.client.get("/my").data
+            self.assertEqual(b"Graduation date:" in page, days in (30, 14, -1))
+            self.assertEqual(b"renewal are closed" in page, days in (14, -1))
+
     def test_dashboard_failure_is_distinct_from_empty_account(self):
         self.sign_in()
         with patch("app.blueprints.account.load_reader_dashboard", side_effect=RuntimeError("PRIVATE_DB_HOST")):
@@ -137,7 +147,7 @@ class AccountEntryTests(unittest.TestCase):
             sql, params = call.args
             self.assertEqual(params, (42,))
             self.assertTrue(sql.strip().startswith("SELECT"))
-            self.assertIn("reader_id = %s", sql)
+            self.assertRegex(sql, r"(reader_id|u\.user_id) = %s")
         self.assertEqual(data["summary"]["ready"], 0)
         self.assertEqual(data["loans"], [])
         connection.commit.assert_not_called()

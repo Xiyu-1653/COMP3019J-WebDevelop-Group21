@@ -1,6 +1,7 @@
 """Read-only reader overview; all deadlines use the database clock."""
 
 from app.db import connect
+from app.services.circulation_service import GRADUATION_FIELDS
 
 
 def load_reader_dashboard(reader_id):
@@ -11,12 +12,16 @@ def load_reader_dashboard(reader_id):
     """
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
-            """
-            SELECT COUNT(*) AS on_loan,
+            f"""
+            SELECT u.graduation_date, {GRADUATION_FIELDS},
+                   COUNT(l.loan_id) AS on_loan,
                    COALESCE(SUM(due_at <= NOW()), 0) AS overdue,
                    COALESCE(SUM(due_at > NOW() AND
                        due_at <= DATE_ADD(NOW(), INTERVAL 3 DAY)), 0) AS due_soon
-            FROM loan WHERE reader_id = %s AND returned_at IS NULL
+            FROM user AS u LEFT JOIN loan AS l
+              ON l.reader_id = u.user_id AND l.returned_at IS NULL
+            WHERE u.user_id = %s
+            GROUP BY u.user_id
             """, (reader_id,),
         )
         summary = dict(cursor.fetchone())

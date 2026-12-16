@@ -12,6 +12,15 @@ LOAN_RULES = {
 }
 
 
+# Use the database calendar for both the eligibility window and the due-time cap.
+GRADUATION_FIELDS = """
+    CASE WHEN u.reader_category IN ('undergraduate', 'postgraduate')
+         THEN DATEDIFF(u.graduation_date, CURDATE()) END AS graduation_days,
+    TIMESTAMP(u.graduation_date, '23:59:59') AS graduation_deadline
+"""
+GRADUATION_BLOCK = "Borrowing and renewal stop 14 days before graduation."
+
+
 class DeskError(Exception):
     """A business rule prevented the requested operation."""
 
@@ -93,13 +102,16 @@ def _ready_reservation(cursor, copy_id, reader_id):
 
 def _issue_loan(cursor, reader_id, librarian_id, copy, required_status="available"):
     cursor.execute(
-        "SELECT reader_category FROM user "
+        f"SELECT reader_category, {GRADUATION_FIELDS} FROM user AS u "
         "WHERE user_id = %s AND role = 'reader' FOR UPDATE",
         (reader_id,),
     )
     reader = cursor.fetchone()
     if reader is None:
         raise DeskError("Please select a valid reader.")
+    remaining = reader.get("graduation_days")
+    if remaining is not None and remaining <= 14:
+        raise DeskError(GRADUATION_BLOCK)
 
     # A reserved copy can be issued through the normal borrow flow when it is
     # this reader's own ready reservation. The loan is the pickup record, so
@@ -138,12 +150,15 @@ def _issue_loan(cursor, reader_id, librarian_id, copy, required_status="availabl
     if len(active_titles | {copy["title_id"]}) > limit:
         raise DeskError(f"This reader has reached the borrowing limit of {limit} distinct titles.")
 
+    # A normal checkout on graduation day would end before 23:59:59.
+    capped = remaining is not None and remaining < days
+    due_sql = "%s" if capped else "DATE_ADD(NOW(), INTERVAL %s DAY)"
     cursor.execute(
-        """
+        f"""
         INSERT INTO loan (reader_id, copy_id, librarian_id, due_at)
-        VALUES (%s, %s, %s, DATE_ADD(NOW(), INTERVAL %s DAY))
+        VALUES (%s, %s, %s, {due_sql})
         """,
-        (reader_id, copy["copy_id"], librarian_id, days),
+        (reader_id, copy["copy_id"], librarian_id, reader["graduation_deadline"] if capped else days),
     )
     loan_id = cursor.lastrowid
     cursor.execute(

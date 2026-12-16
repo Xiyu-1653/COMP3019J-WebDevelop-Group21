@@ -177,7 +177,8 @@ def renew_loan(loan_id):
             return jsonify(ok=False, uncertain=True, message="Could not confirm renewal. Refresh your loans before retrying."), 503
         flash("Could not renew your loan. Please try again later.")
         return redirect(url_for("account.loans"))
-    message = f"Loan renewed. The due date was extended by {days} days."
+    message = ("Loan renewed until the end of your graduation date." if days is None
+               else f"Loan renewed. The due date was extended by {days} days.")
     if _wants_json():
         # The service has already committed. A failed follow-up read must never
         # turn a successful renewal into a retryable write.
