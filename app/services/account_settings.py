@@ -25,8 +25,11 @@ def load_account(user_id):
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT user_id, username, role, reader_category, created_at, graduation_date,
-                   DATE_SUB(graduation_date, INTERVAL 14 DAY) AS borrowing_cutoff
+            SELECT user_id, username, role, reader_category, created_at,
+                   COALESCE(graduation_date, CASE reader_category
+                       WHEN 'undergraduate' THEN DATE_ADD(DATE(created_at), INTERVAL 4 YEAR)
+                       WHEN 'postgraduate' THEN DATE_ADD(DATE(created_at), INTERVAL 3 YEAR)
+                   END) AS expected_graduation
             FROM user
             WHERE user_id = %s
             """,

@@ -16,11 +16,6 @@ INSERT INTO user (user_id, username, password_hash, role, reader_category) VALUE
     (5, 'dave', 'scrypt:32768:8:1$dbIaypPRyA976Bpt$51c6a73a64e0ba798a7dc4748617f9d279a954d1902968dd3844685f4811f4ad549410f1a609ee0db9024474a63ed6c0463a2c394300de992b5ccf8d640c7f90', 'reader', 'undergraduate'),
     (6, 'eve', 'scrypt:32768:8:1$nmi9CiHi0hpUisXR$27591936f58c589303e5d69e5433664842333849e51c23d2e6ff7293b4c604b677bc130df04cf3c0e722cd710b136d39b79d746413b09933e57cfd5c6cf997bc', 'reader', 'undergraduate');
 
--- Graduation demo accounts (local sample data only).
-INSERT INTO user (username, password_hash, role, reader_category, graduation_date) VALUES
-    ('grad20', 'scrypt:32768:8:1$N7iwiDyW7hCiZjtU$87189b0595db04e22b33046f8b01ec56d35d76f0ced4f0f5bf134c62d783530d86fef2aba9e74984edefb4c53c3fa143e5ca50ed61d5d0e7cb7529e480fcd1b1', 'reader', 'postgraduate', CURDATE() + INTERVAL 20 DAY),
-    ('grad10', 'scrypt:32768:8:1$ke8kH44Lgvb4unEY$42300800c47fe5df9e92e88fa993cb05bc949c78ba33a2553640c7dd2ff0e9bff68baf7c152062962cbccbce5841e29c785d49c79dbf7e4b0286af6ccb44f66b', 'reader', 'undergraduate', CURDATE() + INTERVAL 10 DAY);
-
 INSERT INTO title (title_id, isbn, title, author, category, description, has_digital_version, cover_url, created_at) VALUES
     (1, '9780132350884', 'Clean Code', 'Robert C. Martin', 'Computing',
         'A handbook of agile software craftsmanship.', 1,
