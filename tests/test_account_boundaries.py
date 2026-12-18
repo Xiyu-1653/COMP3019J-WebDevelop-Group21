@@ -1,3 +1,4 @@
+# 验证登录输入、会话时限、评论长度和通知分页的边界情况。
 """Boundary values and rejected input for account fields. No real database writes."""
 
 import unittest

@@ -1,3 +1,4 @@
+# 校验评分和评论，按作者权限增删改查书评并统计每本书的平均分。
 """Reader book reviews stored in the existing review table.
 
 The caller supplies the signed-in user id. This module never reads an id from

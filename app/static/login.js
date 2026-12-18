@@ -1,3 +1,4 @@
+// 控制登录页的密码显示和提交提示，防止重复提交登录表单。
 (() => {
   'use strict';
   const form = document.querySelector('[data-login-form]');

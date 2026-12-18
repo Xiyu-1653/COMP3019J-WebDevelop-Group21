@@ -1,3 +1,4 @@
+# 验证读者借阅和费用查询、续借规则以及账户页面的访问权限。
 """My loans, renewal ownership and fee history.
 
 Boundaries (Flask tutorial test_blog author checks + LibraryOS smoke):

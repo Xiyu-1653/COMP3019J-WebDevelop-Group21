@@ -1,3 +1,4 @@
+// 管理改密表单的提交状态，防止重复提交并在返回页面时恢复按钮。
 (() => {
   'use strict';
   const form = document.querySelector('[data-password-form]');

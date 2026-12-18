@@ -1,3 +1,4 @@
+# 汇总读者的借阅、预约和欠费情况，列出近期需要归还或领取的书。
 """Read-only reader overview; all deadlines use the database clock."""
 
 from app.db import connect

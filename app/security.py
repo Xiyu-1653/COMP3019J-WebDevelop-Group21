@@ -1,3 +1,4 @@
+# 生成和校验会话的 CSRF 令牌，并按请求类型返回表单或 JSON 错误。
 """Session-bound CSRF checks for authentication and account writes.
 
 The session key remains ``_account_csrf`` so the existing account forms keep

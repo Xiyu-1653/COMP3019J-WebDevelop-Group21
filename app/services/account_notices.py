@@ -1,3 +1,4 @@
+# 分页查询读者通知、统计未读数、标记已读并查询关联预约的当前状态。
 """Reader-owned notification queries; reservation state is only read here."""
 
 from app.db import connect

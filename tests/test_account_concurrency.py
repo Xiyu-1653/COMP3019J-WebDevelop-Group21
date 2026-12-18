@@ -1,3 +1,4 @@
+# 在独立 MySQL 测试库中验证并发改密、书评写入和通知更新后的数据一致性。
 """Opt-in MySQL races for accounts.
 
 These tests are skipped unless both are set:

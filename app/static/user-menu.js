@@ -1,3 +1,4 @@
+// 控制用户名下方的账户菜单，在用户点击菜单外部时收起菜单。
 // Open the account menu under the username and close it on outside clicks.
 (function () {
   'use strict';

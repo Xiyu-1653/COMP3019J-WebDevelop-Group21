@@ -1,3 +1,4 @@
+# 读取数据库配置并为各业务模块创建 MySQL 连接。
 """Shared MySQL connection and DATABASE_URL parsing for Know Book.
 
 Scripts can import this module without starting the website. ``app/__init__.py``

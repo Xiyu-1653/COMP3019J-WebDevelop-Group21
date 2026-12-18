@@ -1,3 +1,4 @@
+# 查询个人资料并验证改密请求，更新时核对旧密码哈希以防并发覆盖。
 """Account details and password changes for the signed-in user.
 
 Only columns that already exist on ``user`` are read. The password is stored

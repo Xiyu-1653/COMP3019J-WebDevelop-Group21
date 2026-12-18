@@ -1,3 +1,4 @@
+# 模拟多个浏览器和标签页，验证登录状态、账户数据和 CSRF 令牌的隔离范围。
 """Separate browser sessions do not share identity. No real database connections."""
 
 import unittest

@@ -1,3 +1,4 @@
+{# 根据预约当前状态显示取书期限、过期或取消等提示，供通知页面复用。 -#}
 {% if notice.current_status == 'ready' %}
   <p class="notice-current">Current status: Ready to collect · Collect by {{ notice.collect_deadline }}</p>
 {% elif notice.current_status == 'expired' %}

@@ -1,3 +1,4 @@
+-- 定义图书馆数据库的表、索引和约束，规定用户、馆藏、借阅及书评等数据之间的关系。
 -- Know Book schema (MySQL 8 / InnoDB / utf8mb4)
 -- Source of truth for tables, constraints and indexes.
 -- Import order: 01_schema.sql then 02_seed.sql.

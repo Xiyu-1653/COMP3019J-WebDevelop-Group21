@@ -1,3 +1,4 @@
+# 验证登录跳转、会话超时、CSRF 校验和读者主页的数据访问范围。
 """Account entry regressions; no real database connections."""
 
 import unittest

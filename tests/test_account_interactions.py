@@ -1,3 +1,4 @@
+# 验证通知和续借接口的异步响应、权限检查及异常处理。
 """Reader account actions, ownership and failure feedback, without MySQL writes."""
 
 import unittest

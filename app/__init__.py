@@ -1,3 +1,4 @@
+# 创建 Flask 应用，配置会话签名密钥、注册各模块路由并加载首页数据。
 """Know Book website."""
 
 import os

@@ -1,3 +1,4 @@
+# 提供书目搜索和详情页面，并限制只有馆员可以维护书目和馆藏副本。
 """Catalogue Management: list, title detail, and inventory."""
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for

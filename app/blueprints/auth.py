@@ -1,3 +1,4 @@
+# 处理登录和退出，管理会话有效期，并为其他模块提供登录和角色检查。
 """User & Account Management: login, logout and access checks."""
 
 from datetime import timedelta

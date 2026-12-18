@@ -1,3 +1,4 @@
+# 处理书评的查看、发表、编辑和删除，按请求类型返回页面或 JSON。
 """Book review pages. Readers write only their own reviews."""
 
 from flask import (

@@ -1,3 +1,4 @@
+{# 展示一本书的平均分和书评列表，按权限显示发表、编辑和删除入口。 -#}
 {% extends "base.html" %}
 {% from "reviews/_fields.html" import review_fields %}
 {% block title %}{% if data %}Reviews · {{ data.title.title }}{% else %}Reviews{% endif %} · Know Book{% endblock %}

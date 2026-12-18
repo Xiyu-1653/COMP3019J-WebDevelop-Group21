@@ -1,3 +1,4 @@
+// 异步处理续借和通知已读操作，刷新未读数时忽略过时的响应。
 (() => {
   'use strict';
   const script = document.currentScript;

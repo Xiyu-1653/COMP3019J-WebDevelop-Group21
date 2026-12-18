@@ -1,3 +1,4 @@
+# 验证书评增删改查、评分边界、作者权限、重复提交和页面转义。
 """Book reviews: ownership, validation and safe rendering. No real database writes."""
 
 import unittest

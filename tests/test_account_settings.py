@@ -1,3 +1,4 @@
+# 验证账户资料访问权限、密码校验、哈希保存和并发改密冲突处理。
 """Account settings and password changes. No real database writes."""
 
 import unittest
