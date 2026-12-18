@@ -27,7 +27,7 @@ class CirculationConcurrencyTests(unittest.TestCase):
     def tearDownClass(cls):
         cls._restore_database()
 
-    def test_two_readers_compete_for_last_copy(self):
+    def test_two_readers_compete_for_last_copy(self):  # 两个读者争最后一本，核对只有一条有效借阅，且只有借到的人能自行归还。
         token = uuid4().hex[:16]
         readers = []
         title_id = copy_id = None
@@ -46,7 +46,7 @@ class CirculationConcurrencyTests(unittest.TestCase):
                 cursor.execute("INSERT INTO copy (title_id, barcode) VALUES (%s, %s)", (title_id, barcode))
                 copy_id = cursor.lastrowid
                 connection.commit()
-            barrier = Barrier(2)
+            barrier = Barrier(2)  # 两个线程都到达屏障后才继续，不指定谁先拿到副本锁。
 
             def borrow(reader):
                 barrier.wait(timeout=10)
@@ -58,7 +58,7 @@ class CirculationConcurrencyTests(unittest.TestCase):
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = list(pool.map(borrow, readers))
-            self.assertCountEqual(results, ['issued', 'unavailable'])
+            self.assertCountEqual(results, ['issued', 'unavailable'])  # 只核对一人成功、一人被拒，不要求结果按特定顺序出现。
             with connect() as connection, connection.cursor() as cursor:
                 cursor.execute('SELECT reader_id FROM loan WHERE copy_id = %s AND returned_at IS NULL', (copy_id,))
                 loans = cursor.fetchall()

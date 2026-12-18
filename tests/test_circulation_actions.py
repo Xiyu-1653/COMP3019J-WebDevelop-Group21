@@ -7,7 +7,7 @@ from app.services import circulation_collection as collection, circulation_fees 
 
 
 class CollectionTests(unittest.TestCase):
-    def test_collection_applies_category_rules_and_rejects_ineligible_readers(self):
+    def test_collection_applies_category_rules_and_rejects_ineligible_readers(self):  # 预约领取也要按类别计算借期，不符合资格时不能写入借阅或完成预约。
         for category, days, limit in [('undergraduate', 14, 5), ('postgraduate', 30, 10), ('teaching_staff', 60, 10)]:
             for reason in ['success', 'overdue', 'unpaid', 'limit']:
                 with self.subTest(category=category, reason=reason):
@@ -37,14 +37,14 @@ class CollectionTests(unittest.TestCase):
                         self.assertNotIn('INSERT INTO loan', sql)
                         self.assertNotIn('UPDATE reservation', sql)
 
-    def test_missing_expired_or_collected_reservation_is_rejected(self):
+    def test_missing_expired_or_collected_reservation_is_rejected(self):  # 只能领取仍有效的待取预约，截止时间必须晚于当前时间。
         cursor = MagicMock()
         cursor.fetchone.side_effect = [{'user_id': 9}, None]
         with self.assertRaisesRegex(service.DeskError, 'no longer ready'):
             collection.collect_with_cursor(cursor, 7, 9)
         self.assertIn('collect_deadline > NOW()', cursor.execute.call_args.args[0])
 
-    def test_collection_failure_does_not_commit(self):
+    def test_collection_failure_does_not_commit(self):  # 领取失败不提交事务。
         with patch.object(collection, 'connect') as connect, patch.object(
             collection, 'collect_with_cursor', side_effect=service.DeskError('blocked')
         ):
@@ -54,7 +54,7 @@ class CollectionTests(unittest.TestCase):
 
 
 class FeePaymentTests(unittest.TestCase):
-    def test_payment_preserves_paid_and_cancelled_records(self):
+    def test_payment_preserves_paid_and_cancelled_records(self):  # 只更新未付款项，已付不重复处理，已取消的记录不能确认收款。
         for status in ['unpaid', 'paid', 'cancelled', None]:
             with self.subTest(status=status), patch.object(fees, 'connect') as connect:
                 connection = connect.return_value.__enter__.return_value
@@ -74,7 +74,7 @@ class FeePaymentTests(unittest.TestCase):
                 updates = [call for call in cursor.execute.call_args_list if 'UPDATE fee' in call.args[0]]
                 self.assertEqual(len(updates), 1 if status == 'unpaid' else 0)
 
-    def test_service_rejects_invalid_librarian(self):
+    def test_service_rejects_invalid_librarian(self):  # 无有效馆员身份时拒绝确认付款。
         with patch.object(fees, 'connect') as connect:
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchone.return_value = None
@@ -95,7 +95,7 @@ class CirculationActionRoutes(unittest.TestCase):
         with self.client.session_transaction() as session:
             session.update(user_id=9, role=role, username='test', _account_csrf='token')
 
-    def test_collection_ignores_forged_staff_identity_and_period(self):
+    def test_collection_ignores_forged_staff_identity_and_period(self):  # 领取时忽略表单伪造的馆员和借期，使用会话身份与后端规则。
         self.sign_in()
         with patch('app.services.circulation_collection.collect') as collect:
             response = self.client.post('/desk/collect', data={
@@ -104,7 +104,7 @@ class CirculationActionRoutes(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         collect.assert_called_once_with(7, 9)
 
-    def test_new_actions_reject_missing_csrf_before_service(self):
+    def test_new_actions_reject_missing_csrf_before_service(self):  # 缺少防伪令牌时返回 400，不调用领取或付款服务。
         self.sign_in()
         with patch('app.services.circulation_collection.collect') as collect, patch('app.services.circulation_fees.record_payment') as pay:
             self.assertEqual(self.client.post('/desk/collect', data={'reservation_id': 7}).status_code, 400)
@@ -112,7 +112,7 @@ class CirculationActionRoutes(unittest.TestCase):
         collect.assert_not_called()
         pay.assert_not_called()
 
-    def test_reader_cannot_confirm_collection_or_payment(self):
+    def test_reader_cannot_confirm_collection_or_payment(self):  # 普通读者无权代为确认领取或付款。
         self.sign_in('reader')
         with patch('app.services.circulation_collection.collect') as collect, patch('app.services.circulation_fees.record_payment') as pay:
             for path in ['/desk/collect', '/fees/1/pay']:
@@ -120,14 +120,14 @@ class CirculationActionRoutes(unittest.TestCase):
         collect.assert_not_called()
         pay.assert_not_called()
 
-    def test_payment_route_uses_session_staff_identity(self):
+    def test_payment_route_uses_session_staff_identity(self):  # 确认付款时从会话获取馆员 ID。
         self.sign_in()
         with patch('app.services.circulation_fees.record_payment', return_value=True) as pay:
             response = self.client.post('/fees/1/pay', data={'csrf_token': 'token', 'librarian_id': 999})
         self.assertEqual(response.status_code, 302)
         pay.assert_called_once_with(1, 9)
 
-    def test_fee_page_renders_payment_form(self):
+    def test_fee_page_renders_payment_form(self):  # 检查费用页是否渲染确认付款表单。
         self.sign_in()
         loan = {'loan_id': 1, 'username': 'alice', 'title': 'Book', 'barcode': 'KB-1',
                 'due_at': 'yesterday', 'returned_at': None, 'amount': 5,

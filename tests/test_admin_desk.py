@@ -5,7 +5,7 @@ from app.services import circulation_admin as admin, circulation_service as serv
 
 
 class AdminDeskTests(unittest.TestCase):
-    def test_records_default_query_includes_all_readers_and_paginates(self):
+    def test_records_default_query_includes_all_readers_and_paginates(self):  # 馆员默认查看所有读者的借阅记录，按页返回。
         with patch.object(admin, 'connect') as connect:
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchone.return_value = {'total': 21}
@@ -18,7 +18,7 @@ class AdminDeskTests(unittest.TestCase):
         self.assertEqual(rows.args[1], (20, 20))
         self.assertIn("WHEN l.returned_at IS NOT NULL THEN 'returned'", rows.args[0])
 
-    def test_filters_are_parameterized_and_wildcards_are_literal(self):
+    def test_filters_are_parameterized_and_wildcards_are_literal(self):  # 筛选值用参数传入，通配符按普通字符匹配。
         with patch.object(admin, 'connect') as connect:
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchone.return_value = {'total': 0}
@@ -27,7 +27,7 @@ class AdminDeskTests(unittest.TestCase):
         parameters = cursor.execute.call_args.args[1]
         self.assertEqual(parameters, ('%a!%%', 'a%', '%book!_%', 'book_', 'overdue', 20, 0))
 
-    def test_assisted_checkout_resolves_exact_username_or_numeric_id(self):
+    def test_assisted_checkout_resolves_exact_username_or_numeric_id(self):  # 代借时通过精确用户名或数字 ID 查找读者。
         for identifier, results in [('alice', [{'user_id': 2}]), ('2', [None, {'user_id': 2}])]:
             with self.subTest(identifier=identifier), patch.object(admin, 'connect') as connect, patch.object(service, 'borrow') as borrow:
                 cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
@@ -35,7 +35,7 @@ class AdminDeskTests(unittest.TestCase):
                 admin.borrow_for_reader(identifier, ' KB-1 ', 9)
                 borrow.assert_called_once_with(2, 'KB-1', 9)
 
-    def test_unknown_reader_does_not_borrow(self):
+    def test_unknown_reader_does_not_borrow(self):  # 找不到读者时不调用借阅服务。
         with patch.object(admin, 'connect') as connect, patch.object(service, 'borrow') as borrow:
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchone.return_value = None
@@ -43,7 +43,7 @@ class AdminDeskTests(unittest.TestCase):
                 admin.borrow_for_reader('missing', 'KB-1', 9)
             borrow.assert_not_called()
 
-    def test_stale_return_cannot_close_a_new_loan(self):
+    def test_stale_return_cannot_close_a_new_loan(self):  # 拦截过时的归还请求，避免误关新借阅。
         with patch.object(service, 'connect') as connect, patch.object(service, '_lock_copy', return_value={'copy_id': 1}), patch.object(service, '_close_loan') as close:
             connection = connect.return_value.__enter__.return_value
             cursor = connection.cursor.return_value.__enter__.return_value
@@ -53,7 +53,7 @@ class AdminDeskTests(unittest.TestCase):
             close.assert_not_called()
             connection.commit.assert_not_called()
 
-    def test_assisted_return_binds_original_loan(self):
+    def test_assisted_return_binds_original_loan(self):  # 馆员代还时传入原始借阅 ID。
         with patch.object(admin, 'connect') as connect, patch.object(service, 'return_copy') as return_copy:
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchone.side_effect = [{'user_id': 9}, {'barcode': 'KB-1'}]
@@ -74,7 +74,7 @@ class AdminDeskRoutes(unittest.TestCase):
         with self.client.session_transaction() as session:
             session.update(user_id=9, username='staff', role=role, _account_csrf='token')
 
-    def test_librarian_lands_on_all_records_without_barcode(self):
+    def test_librarian_lands_on_all_records_without_barcode(self):  # 馆员进入管理页无需先输入条码即可查看全部记录。
         self.sign_in()
         context = {'loans': [
             {'loan_id': 1, 'reader_id': 2, 'username': 'alice', 'title': 'Book A', 'barcode': 'KB-1', 'borrowed_at': 'today', 'due_at': 'tomorrow', 'returned_at': None, 'loan_status': 'borrowed'},
@@ -90,7 +90,7 @@ class AdminDeskRoutes(unittest.TestCase):
         self.assertIn('/desk/assist/return/1', html)
         self.assertNotIn('/desk/assist/return/2', html)
 
-    def test_actions_require_role_and_csrf_and_use_session_staff(self):
+    def test_actions_require_role_and_csrf_and_use_session_staff(self):  # 代借代还检查角色和防伪令牌，馆员身份取自会话。
         self.sign_in('reader')
         with patch.object(admin, 'borrow_for_reader') as borrow, patch.object(admin, 'return_loan') as return_loan:
             self.client.post('/desk/assist/borrow', data={'csrf_token': 'token'})

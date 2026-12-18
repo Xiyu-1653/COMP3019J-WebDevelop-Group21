@@ -432,7 +432,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(page["unread"], 0)
         self.assertEqual(page["page"], 1)
 
-    def test_stale_renew_buttons_follow_the_current_loan_and_reservation(self):
+    def test_stale_renew_buttons_follow_the_current_loan_and_reservation(self):  # 模拟旧续借按钮。已还、已逾期或有人排队时均拒绝，续借次数保持为零。
         from app.services.circulation_renewal import AccountError, load_renew_loan
 
         reader = self.add_user("a")

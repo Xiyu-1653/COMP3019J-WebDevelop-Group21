@@ -28,7 +28,7 @@ class CirculationRaceTests(unittest.TestCase):
     def tearDownClass(cls):
         cls._restore_database()
 
-    def setUp(self):
+    def setUp(self):  # 每轮准备一名本科生和六种书，方便测试五种书的上限。
         token = uuid4().hex[:16]
         self.title_ids = []
         self.copies = []
@@ -47,7 +47,7 @@ class CirculationRaceTests(unittest.TestCase):
                 self.copies.append((cursor.lastrowid, barcode))
             connection.commit()
 
-    def clean_fixture(self):
+    def clean_fixture(self):  # 清理本轮建的费用、借阅、预约、副本和用户等记录。
         with connect() as connection, connection.cursor() as cursor:
             if self.reader_id is not None:
                 cursor.execute('DELETE FROM fee WHERE loan_id IN (SELECT loan_id FROM loan WHERE reader_id = %s)', (self.reader_id,))
@@ -67,7 +67,7 @@ class CirculationRaceTests(unittest.TestCase):
                 cursor.execute('DELETE FROM user WHERE user_id = %s', (user_id,))
             connection.commit()
 
-    def race(self, first, second):
+    def race(self, first, second):  # 两个线程在屏障处会合后一起执行，返回各自成功或被业务规则拒绝的结果。
         barrier = Barrier(2)
         def run(action):
             barrier.wait(timeout=10)
@@ -79,12 +79,12 @@ class CirculationRaceTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return list(pool.map(run, [first, second]))
 
-    def active_loan(self, barcode):
+    def active_loan(self, barcode):  # 按条码取最近一次借阅，即使已归还也能查到，用于核对最终状态。
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute('SELECT l.loan_id, l.returned_at, l.renewal_count, c.status FROM loan AS l JOIN copy AS c USING (copy_id) WHERE c.barcode = %s ORDER BY l.loan_id DESC LIMIT 1', (barcode,))
             return cursor.fetchone()
 
-    def test_same_reader_cannot_exceed_limit_with_simultaneous_checkouts(self):
+    def test_same_reader_cannot_exceed_limit_with_simultaneous_checkouts(self):  # 已借四种书，同时借第五、第六种。只能成功一次，最终借五种。
         for copy_id, barcode in self.copies[:4]:
             service.self_borrow(self.reader_id, barcode)
         def borrow_fifth():
@@ -95,7 +95,7 @@ class CirculationRaceTests(unittest.TestCase):
         current, history = renewal.load_reader_loans(self.reader_id)
         self.assertEqual(len(current), 5)
 
-    def test_duplicate_return_and_stale_return_leave_new_loan_open(self):
+    def test_duplicate_return_and_stale_return_leave_new_loan_open(self):  # 重复归还只成功一次。重新借出后，旧 loan_id 不能关闭新借阅。
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
         old_id = self.active_loan(barcode)['loan_id']
@@ -111,7 +111,7 @@ class CirculationRaceTests(unittest.TestCase):
         self.assertIsNone(saved['returned_at'])
         self.assertEqual(saved['status'], 'borrowed')
 
-    def test_renew_and_return_finish_with_one_closed_loan(self):
+    def test_renew_and_return_finish_with_one_closed_loan(self):  # 续借与还书同时发生。最终必须已还，若先续借则次数为 1，否则为 0。
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
         loan_id = self.active_loan(barcode)['loan_id']
@@ -126,7 +126,7 @@ class CirculationRaceTests(unittest.TestCase):
         self.assertIn(saved['renewal_count'], (0, 1))
         self.assertEqual(results.count('success'), 1 + saved['renewal_count'])
 
-    def test_fee_failure_rolls_back_return_and_copy_update(self):
+    def test_fee_failure_rolls_back_return_and_copy_update(self):  # 模拟生成费用时抛异常。回滚后归还时间仍为空，副本仍为 borrowed。
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
         loan_id = self.active_loan(barcode)['loan_id']
@@ -137,7 +137,7 @@ class CirculationRaceTests(unittest.TestCase):
         self.assertIsNone(saved['returned_at'])
         self.assertEqual(saved['status'], 'borrowed')
 
-    def test_real_lock_timeout_rolls_back_and_can_be_retried(self):
+    def test_real_lock_timeout_rolls_back_and_can_be_retried(self):  # 用另一个连接占住副本锁。超时后不能留下借阅，释放锁后重试应成功。
         copy_id, barcode = self.copies[0]
         def short_timeout_connection():
             connection = connect()
@@ -154,7 +154,7 @@ class CirculationRaceTests(unittest.TestCase):
         service.self_borrow(self.reader_id, barcode)
         self.assertIsNotNone(self.active_loan(barcode))
 
-    def test_graduation_limits_and_return(self):
+    def test_graduation_limits_and_return(self):  # 毕业前 15 天可借但限制到期日，剩 14 天起禁借禁续，仍可还书。教职工例外。
         from app.services.account_summary import load_reader_dashboard
 
         def set_date(days, category):
@@ -192,7 +192,7 @@ class CirculationRaceTests(unittest.TestCase):
         set_date(-1, 'teaching_staff')
         service.self_borrow(self.reader_id, self.copies[2][1])
 
-    def test_exact_deadline_allows_borrow_and_renew_and_has_no_late_fee(self):
+    def test_exact_deadline_allows_borrow_and_renew_and_has_no_late_fee(self):  # 固定数据库时间到截止瞬间，验证此时未逾期，仍可借书、续借且不收逾期费。
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
         loan_id = self.active_loan(barcode)['loan_id']
@@ -218,7 +218,7 @@ class CirculationRaceTests(unittest.TestCase):
             cursor.execute('SELECT COUNT(*) AS n FROM fee WHERE loan_id = %s', (loan_id,))
             self.assertEqual(cursor.fetchone()['n'], 0)
 
-    def test_two_simultaneous_renewals_extend_the_loan_once(self):
+    def test_two_simultaneous_renewals_extend_the_loan_once(self):  # 同一借阅同时续两次，只成功一次，续借次数为 1 且仍未归还。
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
         loan_id = self.active_loan(barcode)['loan_id']
@@ -231,7 +231,7 @@ class CirculationRaceTests(unittest.TestCase):
         self.assertEqual(saved['renewal_count'], 1)
         self.assertIsNone(saved['returned_at'])
 
-    def test_borrow_and_inventory_status_update_leave_a_consistent_copy(self):
+    def test_borrow_and_inventory_status_update_leave_a_consistent_copy(self):  # 借书与报失只能成功一个。借出时有一条有效借阅，报失时为零条。
         copy_id, barcode = self.copies[0]
 
         def borrow():
@@ -262,7 +262,7 @@ class CirculationRaceTests(unittest.TestCase):
             self.assertEqual(saved['status'], 'lost')
             self.assertEqual(saved['open_loans'], 0)
 
-    def test_return_and_another_readers_borrow_leave_one_open_loan(self):
+    def test_return_and_another_readers_borrow_leave_one_open_loan(self):  # 归还与他人借书同时发生。最终可借对应零条有效借阅，已借对应一条。
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
         loan_id = self.active_loan(barcode)['loan_id']
@@ -294,7 +294,7 @@ class CirculationRaceTests(unittest.TestCase):
         self.assertIn(saved['status'], ('available', 'borrowed'))
         self.assertEqual(saved['open_loans'], 1 if saved['status'] == 'borrowed' else 0)
 
-    def test_two_librarians_cannot_pay_the_same_fee_twice(self):
+    def test_two_librarians_cannot_pay_the_same_fee_twice(self):  # 两名馆员同时确认同一笔线下付款，只允许一次从未付变成已付。
         from app.services.circulation_fees import record_payment
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)
@@ -334,7 +334,7 @@ class CirculationRaceTests(unittest.TestCase):
         self.assertEqual(saved['status'], 'paid')
         self.assertEqual(saved['n'], 1)
 
-    def test_two_overdue_generations_leave_one_charge(self):
+    def test_two_overdue_generations_leave_one_charge(self):  # 并发执行两次批量计费，两次都可成功，但只新增一笔金额为 5 的逾期费。
         from app.services.circulation_fees import generate_all_overdue_fees
         barcode = self.copies[0][1]
         service.self_borrow(self.reader_id, barcode)

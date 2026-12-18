@@ -124,7 +124,7 @@ class AccountInteractionTests(unittest.TestCase):
         self.assertNotIn(b"PRIVATE_HOST", response.data)
         self.assertNotIn(b"No notices yet", response.data)
 
-    def test_ajax_renew_returns_confirmed_new_due_date(self):
+    def test_ajax_renew_returns_confirmed_new_due_date(self):  # 异步续借成功后返回已确认的新到期时间。
         with patch.object(account, "load_renew_loan", return_value=14) as renew, patch.object(
             account, "load_reader_loans", return_value=([{"loan_id": 10, "due_at": "2026-12-20 10:00:00"}], [])
         ) as load:
@@ -134,7 +134,7 @@ class AccountInteractionTests(unittest.TestCase):
         self.assertTrue(response.json["ok"])
         self.assertEqual(response.json["due_at"], "2026-12-20 10:00:00")
 
-    def test_committed_renewal_remains_successful_if_reload_fails(self):
+    def test_committed_renewal_remains_successful_if_reload_fails(self):  # 续借已提交，即使重新加载失败也不能误报续借失败。
         with patch.object(account, "load_renew_loan", return_value=14) as renew, patch.object(
             account, "load_reader_loans", side_effect=RuntimeError("PRIVATE_HOST")
         ):
@@ -144,7 +144,7 @@ class AccountInteractionTests(unittest.TestCase):
         self.assertIsNone(response.json["due_at"])
         self.assertNotIn("PRIVATE_HOST", response.get_data(as_text=True))
 
-    def test_ajax_renew_business_failure_and_uncertain_result(self):
+    def test_ajax_renew_business_failure_and_uncertain_result(self):  # 区分续借规则拒绝和数据库结果无法确认。
         for failure, code, uncertain in [(account.AccountError("Already renewed"), 409, False),
                                          (RuntimeError("PRIVATE_HOST"), 503, True)]:
             with self.subTest(code=code), patch.object(account, "load_renew_loan", side_effect=failure):

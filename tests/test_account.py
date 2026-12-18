@@ -59,7 +59,7 @@ class LoanQueryTests(unittest.TestCase):
         self.assertNotIn("{", sql)
         self.assertEqual(params, (2,))
 
-    def test_open_and_returned_rows_are_split(self):
+    def test_open_and_returned_rows_are_split(self):  # 分开显示当前在借和已归还的历史记录。
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             _loan(overdue=1, title="Clean Code"),
@@ -78,7 +78,7 @@ class LoanQueryTests(unittest.TestCase):
         self.assertFalse(current[0]["can_renew"])
         self.assertFalse(history[0]["overdue"])
 
-    def test_returned_loan_is_not_overdue_even_if_flag_set(self):
+    def test_returned_loan_is_not_overdue_even_if_flag_set(self):  # 已还记录不应显示为当前逾期。
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             _loan(overdue=1, returned_at=datetime(2026, 8, 20, 16, 0), title="Old")
@@ -87,7 +87,7 @@ class LoanQueryTests(unittest.TestCase):
         self.assertEqual(current, [])
         self.assertEqual(history[0]["title"], "Old")
 
-    def test_renew_button_only_for_eligible_open_loans(self):
+    def test_renew_button_only_for_eligible_open_loans(self):  # 仅符合条件的有效借阅显示续借按钮。
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             _loan(loan_id=1),
@@ -112,20 +112,20 @@ class RenewalRuleTests(unittest.TestCase):
         cursor.rowcount = 1
         return cursor
 
-    def test_renew_rejects_other_reader_before_writing(self):
+    def test_renew_rejects_other_reader_before_writing(self):  # 续借前检查归属，不能修改其他读者的记录。
         cursor = self._cursor(_open_loan_row(reader_id=3))
         with self.assertRaises(LookupError):
             account.renew_loan_for_reader(cursor, 10, 2, "undergraduate")
         updates = [call for call in cursor.execute.call_args_list if "UPDATE loan" in call.args[0]]
         self.assertEqual(updates, [])
 
-    def test_renew_rejects_missing_loan(self):
+    def test_renew_rejects_missing_loan(self):  # 借阅不存在时拒绝续借。
         cursor = MagicMock()
         cursor.fetchone.return_value = None
         with self.assertRaises(LookupError):
             account.renew_loan_for_reader(cursor, 999, 2, "undergraduate")
 
-    def test_renew_rejects_overdue_already_renewed_and_reserved(self):
+    def test_renew_rejects_overdue_already_renewed_and_reserved(self):  # 已逾期、已续过或有读者排队时拒绝续借。
         cases = [
             (_open_loan_row(overdue=1), None, "Overdue"),
             (_open_loan_row(renewal_count=1), None, "already been renewed"),
@@ -138,7 +138,7 @@ class RenewalRuleTests(unittest.TestCase):
                 with self.assertRaisesRegex(account.AccountError, snippet):
                     account.renew_loan_for_reader(cursor, 10, 2, "undergraduate")
 
-    def test_successful_renew_uses_desk_loan_period(self):
+    def test_successful_renew_uses_desk_loan_period(self):  # 续借沿用读者类别对应的借期。
         for category, days in [
             ("undergraduate", 14),
             ("postgraduate", 30),
@@ -157,7 +157,7 @@ class RenewalRuleTests(unittest.TestCase):
 
 
 class FeeQueryTests(unittest.TestCase):
-    def test_fee_query_filters_by_reader_id(self):
+    def test_fee_query_filters_by_reader_id(self):  # 按读者 ID 查询个人费用。
         cursor = MagicMock()
         cursor.fetchall.return_value = []
         account.get_reader_fees(cursor, 3)
@@ -255,7 +255,7 @@ class AccountRouteTests(unittest.TestCase):
         self.assertIn("Could not load your loans: Please try again later.", response.get_data(as_text=True))
         self.assertNotIn("unavailable", response.get_data(as_text=True))
 
-    def test_renew_forwards_session_identity_and_reports_success(self):
+    def test_renew_forwards_session_identity_and_reports_success(self):  # 续借路由传递当前会话身份，并提示成功。
         self.login_session(user_id=2, category="undergraduate")
         with patch.object(account, "load_renew_loan", return_value=14) as renew:
             response = self.client.post("/loans/10/renew", data={"csrf_token": "test-account-token"})
@@ -264,14 +264,14 @@ class AccountRouteTests(unittest.TestCase):
         self.assertTrue(response.location.endswith("/my/loans"))
         self.assertTrue(any("extended by 14 days" in text for text in self._flashes()))
 
-    def test_renew_other_reader_is_forbidden(self):
+    def test_renew_other_reader_is_forbidden(self):  # 不能代其他读者续借。
         self.login_session(user_id=2)
         with patch.object(account, "load_renew_loan", side_effect=LookupError) as renew:
             response = self.client.post("/loans/2/renew", data={"csrf_token": "test-account-token"})
         renew.assert_called_once_with(2, 2, "undergraduate")
         self.assertEqual(response.status_code, 403)
 
-    def test_renew_rule_failure_is_flashed(self):
+    def test_renew_rule_failure_is_flashed(self):  # 违反续借规则时向读者显示原因。
         self.login_session()
         with patch.object(
             account, "load_renew_loan", side_effect=account.AccountError("Overdue loans cannot be renewed.")
@@ -280,7 +280,7 @@ class AccountRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("Overdue loans cannot be renewed.", self._flashes())
 
-    def test_librarian_cannot_renew(self):
+    def test_librarian_cannot_renew(self):  # 馆员不能使用读者的续借入口。
         self.login_session(role="librarian", user_id=1, username="librarian")
         with patch.object(account, "load_renew_loan") as renew:
             response = self.client.post("/loans/1/renew", data={"csrf_token": "test-account-token"})

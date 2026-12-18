@@ -25,7 +25,7 @@ class CirculationWorkflowTests(unittest.TestCase):
     def tearDownClass(cls):
         cls._restore_database()
 
-    def test_return_payment_reservation_and_collection(self):
+    def test_return_payment_reservation_and_collection(self):  # 串联逾期归还、欠费拦截、确认付款、预约领取和馆员代借，核对各阶段状态。
         token = uuid4().hex[:16]
         users = []
         title_id = copy_id = None
