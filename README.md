@@ -58,10 +58,10 @@ Password for every seed account: `KnowBook123`
 | Username | Role | Notes |
 |----------|------|--------|
 | `librarian` | librarian | Desk and inventory |
-| `alice` | undergraduate | Current loan; waiting in an Algorithms queue |
+| `alice` | undergraduate | Current loan; Introduction to Algorithms is ready to collect; waiting for Sapiens |
 | `bob` | postgraduate | Overdue loan and unpaid fee |
 | `carol` | teaching staff | Current 60-day loan |
-| `dave` | undergraduate | Reserved copy waiting for collection |
+| `dave` | undergraduate | Waiting behind Alice for Introduction to Algorithms |
 | `eve` | undergraduate | Current loan on Algorithms |
 
 ## Run the website

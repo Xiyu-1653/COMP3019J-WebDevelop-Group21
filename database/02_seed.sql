@@ -59,7 +59,7 @@ INSERT INTO copy (copy_id, title_id, barcode, status, location) VALUES
     (14, 6, 'KB-0014', 'available',    'B-01-03'),
     (15, 7, 'KB-0015', 'borrowed',     'On loan'),
     (16, 7, 'KB-0016', 'available',    'A-03-05'),
-    (17, 8, 'KB-0017', 'available',    'D-01-01');
+    (17, 8, 'KB-0017', 'borrowed',     'On loan');
 
 INSERT INTO loan (loan_id, reader_id, copy_id, librarian_id, borrowed_at, due_at, returned_at, renewal_count) VALUES
     -- Alice currently borrowing Clean Code (undergraduate, 14 days).
@@ -73,13 +73,19 @@ INSERT INTO loan (loan_id, reader_id, copy_id, librarian_id, borrowed_at, due_at
     -- Historical returned loan with one renewal.
     (5, 2, 7, 1, '2026-08-01 14:00:00', '2026-08-29 14:00:00', '2026-08-20 16:00:00', 1),
     -- Historical lost copy: loan closed when the copy was recorded lost.
-    (6, 5, 9, 1, '2026-09-01 10:00:00', '2026-09-15 10:00:00', '2026-09-18 10:00:00', 0);
+    (6, 5, 9, 1, '2026-09-01 10:00:00', '2026-09-15 10:00:00', '2026-09-18 10:00:00', 0),
+    -- Carol is borrowing the only Sapiens copy, so Alice can wait for it.
+    (7, 4, 17, 1, '2026-12-01 10:00:00', '2027-01-30 10:00:00', NULL, 0);
 
 INSERT INTO reservation (reservation_id, reader_id, title_id, allocated_copy_id, reserved_at, status, collect_deadline) VALUES
-    -- Dave is first in the Algorithms queue and has a 3-day collection window.
-    (1, 5, 2, 5, '2026-11-05 09:00:00', 'ready', '2026-11-13 17:00:00'),
-    -- Alice is waiting behind Dave for the same title.
-    (2, 2, 2, NULL, '2026-11-06 12:00:00', 'waiting', NULL);
+    -- Alice is first for Introduction to Algorithms and can collect KB-0005.
+    (1, 2, 2, 5, '2026-12-08 09:30:00', 'ready', '2026-12-21 17:00:00'),
+    -- Dave, Carol and Bob are waiting behind Alice, in that order.
+    (2, 5, 2, NULL, '2026-12-11 10:30:00', 'waiting', NULL),
+    (3, 4, 2, NULL, '2026-12-13 15:00:00', 'waiting', NULL),
+    (4, 3, 2, NULL, '2026-12-15 11:40:00', 'waiting', NULL),
+    -- Alice is also waiting for Sapiens. One open reservation per reader per title.
+    (5, 2, 8, NULL, '2026-12-16 09:15:00', 'waiting', NULL);
 
 INSERT INTO fee (fee_id, loan_id, amount, reason, status, created_at) VALUES
     (1, 2, 5.00, 'overdue', 'unpaid', '2026-10-21 00:00:00'),
@@ -89,4 +95,4 @@ INSERT INTO review (review_id, user_id, title_id, rating, comment) VALUES
     (1, 2, 3, 5, 'Still one of the most readable novels in the catalogue.');
 
 INSERT INTO notification (notification_id, user_id, reservation_id, message, created_at, is_read) VALUES
-    (1, 5, 1, 'Your reserved copy of Introduction to Algorithms is ready. Please collect it by 13 November 2026.', '2026-11-10 09:05:00', 0);
+    (1, 2, 1, 'Your reserved copy of Introduction to Algorithms is ready. Please collect it by 21 December 2026.', '2026-12-18 09:05:00', 0);
