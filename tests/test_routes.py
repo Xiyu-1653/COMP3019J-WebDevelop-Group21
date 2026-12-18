@@ -348,32 +348,38 @@ class RouteTests(unittest.TestCase):
 
 
 class CatalogueRouteTests(unittest.TestCase):
+    # 构造一个不能访问真实数据库的测试客户端。
     def setUp(self):
         self.app=create_app(); self.app.config.update(TESTING=True,SECRET_KEY='test-only')
         self.client=self.app.test_client()
         self.guard=patch('pymysql.connect',side_effect=AssertionError('Tests must not access shared database'))
         self.guard.start(); self.addCleanup(self.guard.stop)
 
+    # 用给定角色登录测试客户端。
     def login_session(self,role='reader'):
         with self.client.session_transaction() as s:
             s.update(user_id=2,username='test',role=role,reader_category='undergraduate' if role=='reader' else None,_account_csrf='test-csrf')
 
+    # 带上有效 CSRF 令牌 POST，并合并额外表单数据。
     def post(self,path,data=None):
         payload={'csrf_token':'test-csrf'}
         if data:
             payload.update(data)
         return self.client.post(path,data=payload)
 
+    # 用 mock 替换 load_catalogue，返回模拟连接和查询对象。
     def _catalogue(self, queries=None):
         return patch(
             'app.blueprints.catalogue.load_catalogue',
             return_value={'connect': MagicMock(), 'queries': queries or MagicMock()},
         )
 
+    # 把当前 flash 消息拼成一个字符串返回。
     def _flashes(self):
         with self.client.session_transaction() as s:
             return ' '.join(text for _category, text in s.get('_flashes', []))
 
+    # 测试库存页对匿名用户和读者重定向，只允许馆员。
     def test_inventory_page_requires_librarian(self):
         self.assertEqual(self.client.get('/inventory').status_code,302)  # anonymous
         self.login_session('reader')
@@ -385,6 +391,7 @@ class CatalogueRouteTests(unittest.TestCase):
         with self._catalogue(queries):
             self.assertEqual(self.client.get('/inventory').status_code,200)
 
+    # 测试馆员能打开编辑书名表单页。
     def test_edit_title_page_renders_for_librarian(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -397,6 +404,7 @@ class CatalogueRouteTests(unittest.TestCase):
         with self._catalogue(queries):
             self.assertEqual(self.client.get('/titles/1/edit').status_code,200)
 
+    # 测试合法的书名提交会调用 create_title 并提示成功。
     def test_create_title_success(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -408,6 +416,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.create_title.assert_called_once()
         self.assertIn('Title added.', self._flashes())
 
+    # 测试校验错误会通过 flash 提示给用户。
     def test_create_title_validation_error_flashed(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -419,6 +428,7 @@ class CatalogueRouteTests(unittest.TestCase):
             )
         self.assertIn('ISBN is required.', self._flashes())
 
+    # 测试注册可借副本会同时把它分配给等待的读者。
     def test_create_copy_success(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -439,6 +449,7 @@ class CatalogueRouteTests(unittest.TestCase):
         self.assertEqual(allocation.allocate_available_copy.call_args.args[1],42)
         self.assertIn('Copy registered.', self._flashes())
 
+    # 测试注册非可借副本不会触发分配。
     def test_create_nonavailable_copy_does_not_allocate(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -455,6 +466,7 @@ class CatalogueRouteTests(unittest.TestCase):
             )
         allocation.allocate_available_copy.assert_not_called()
 
+    # 测试书名不存在时显示错误并保留已填字段。
     def test_create_copy_unknown_title_preserves_input(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -473,6 +485,7 @@ class CatalogueRouteTests(unittest.TestCase):
         self.assertIn('KB-123', html)
         queries.create_copy.assert_not_called()
 
+    # 测试修改借出中副本的状态会提示 on-loan 拒绝信息。
     def test_update_copy_status_rejects_borrowed(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -486,6 +499,7 @@ class CatalogueRouteTests(unittest.TestCase):
             )
         self.assertIn('on loan or reserved', self._flashes())
 
+    # 测试把副本改成可借会触发分配给等待读者。
     def test_update_copy_status_available_allocates(self):
         self.login_session('librarian')
         queries=MagicMock()
@@ -501,6 +515,7 @@ class CatalogueRouteTests(unittest.TestCase):
         allocation.allocate_available_copy.assert_called_once()
         self.assertEqual(allocation.allocate_available_copy.call_args.args[1],2)
 
+    # 测试读者会被挡在所有 catalogue 写接口之外。
     def test_reader_cannot_invoke_catalogue_mutations(self):
         self.login_session('reader')
         queries=MagicMock()
@@ -513,6 +528,7 @@ class CatalogueRouteTests(unittest.TestCase):
         queries.create_copy.assert_not_called()
         queries.update_copy_status.assert_not_called()
 
+    # 测试目录页把搜索和筛选参数正确传给查询函数。
     def test_catalogue_index_passes_search_and_filters_to_queries(self):
         self.login_session('reader')
         queries = MagicMock()
@@ -537,6 +553,7 @@ class CatalogueRouteTests(unittest.TestCase):
         self.assertEqual(search_kwargs['limit'], 12)
         self.assertEqual(search_kwargs['offset'], 0)
 
+    # 测试第二页请求正确的 12 行 offset。
     def test_catalogue_index_paginates_with_offset(self):
         self.login_session('reader')
         queries = MagicMock()
@@ -550,6 +567,7 @@ class CatalogueRouteTests(unittest.TestCase):
         self.assertEqual(search_kwargs['offset'], 12)
         self.assertEqual(search_kwargs['limit'], 12)
 
+    # 测试分页链接保留当前搜索和筛选参数。
     def test_catalogue_pagination_links_preserve_filters(self):
         self.login_session('reader')
         queries = MagicMock()

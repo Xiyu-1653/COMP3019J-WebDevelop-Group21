@@ -12,6 +12,7 @@ from app.db import connect
 from tests.mysql_guard import activate_test_database, selected
 
 
+# 让每个动作在各自线程里同时执行，返回结果或异常。
 def _race(actions):
     barrier = Barrier(len(actions))
 
@@ -32,20 +33,24 @@ def _race(actions):
 )
 class CatalogueConcurrencyTests(unittest.TestCase):
     @classmethod
+    # 测试类开始前切换到专用测试库。
     def setUpClass(cls):
         cls._restore_database = activate_test_database(
             "RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"
         )
 
     @classmethod
+    # 测试类结束后恢复原数据库。
     def tearDownClass(cls):
         cls._restore_database()
 
+    # 给每个测试生成唯一 token 并登记清理。
     def setUp(self):
         self.token = uuid4().hex[:12]
         self.titles = []
         self.addCleanup(self.cleanup)
 
+    # 删除本测试创建的数据行。
     def cleanup(self):
         with connect() as connection, connection.cursor() as cursor:
             for title_id in self.titles:
@@ -54,6 +59,7 @@ class CatalogueConcurrencyTests(unittest.TestCase):
             cursor.execute("DELETE FROM title WHERE isbn LIKE %s", (self.token + "%",))
             connection.commit()
 
+    # 测试两个馆员并发创建同一 ISBN，恰好一个成功。
     def test_two_librarians_cannot_create_the_same_isbn(self):
         isbn = f"{self.token}isbn"[:20]
 
@@ -79,6 +85,7 @@ class CatalogueConcurrencyTests(unittest.TestCase):
             cursor.execute("SELECT COUNT(*) AS n FROM title WHERE isbn = %s", (isbn,))
             self.assertEqual(cursor.fetchone()["n"], 1)
 
+    # 测试并发创建的副本即使条码留空，自动条码也不重号。
     def test_automatic_barcodes_stay_unique(self):
         with connect() as connection, connection.cursor() as cursor:
             title_id = create_title(
@@ -110,6 +117,7 @@ class CatalogueConcurrencyTests(unittest.TestCase):
         self.assertTrue(all(row["n"] == 1 for row in groups))
         self.assertEqual(len(groups), sum(isinstance(item, int) for item in results))
 
+    # 测试两个馆员并发注册同一条码，恰好一个成功。
     def test_two_librarians_cannot_register_the_same_barcode(self):
         barcode = f"DUP-{self.token}"[:32]
         with connect() as connection, connection.cursor() as cursor:
