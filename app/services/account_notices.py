@@ -5,6 +5,7 @@ from app.db import connect
 PAGE_SIZE = 20
 
 
+# 从数据库统计当前读者的未读数，避免多个页面重复扣减。
 def unread_count(reader_id):
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
@@ -14,6 +15,7 @@ def unread_count(reader_id):
         return int(cursor.fetchone()["unread"])
 
 
+# 页码无法转为整数时从第一页开始。
 def _page_number(page):
     """Return a positive page. Invalid values start again at page 1."""
     try:
@@ -23,6 +25,7 @@ def _page_number(page):
     return number
 
 
+# 按读者分页查询通知，结合当前预约状态判断取书提醒是否已过期。
 def load_notices(reader_id, page=1):
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
@@ -31,6 +34,7 @@ def load_notices(reader_id, page=1):
         )
         summary = cursor.fetchone()
         pages = max(1, (int(summary["total"]) + PAGE_SIZE - 1) // PAGE_SIZE)
+        # 将页码限制在有效范围内，空列表也保留第一页。
         page = min(max(1, _page_number(page)), pages)
         cursor.execute(
             """
@@ -51,6 +55,7 @@ def load_notices(reader_id, page=1):
                 "page": page, "pages": pages}
 
 
+# 只更新本人尚未读过的通知，重复点击不会改变已读结果。
 def mark_read(reader_id, notification_id=None):
     """Mark this reader's notices read without touching the reservation.
 
@@ -61,6 +66,7 @@ def mark_read(reader_id, notification_id=None):
     """
     with connect() as connection, connection.cursor() as cursor:
         if notification_id is not None:
+            # 单条操作先检查归属，区分已经读过和找不到通知两种情况。
             cursor.execute(
                 "SELECT notification_id FROM notification WHERE notification_id = %s AND user_id = %s",
                 (notification_id, reader_id),
@@ -80,6 +86,7 @@ def mark_read(reader_id, notification_id=None):
         connection.commit()
 
 
+# 点击旧通知时重新查询本人的预约，避免继续显示过时的取书状态。
 def notice_reservation(reader_id, notification_id):
     """Reload current details when a reader follows a notice, including old ones."""
     with connect() as connection, connection.cursor() as cursor:

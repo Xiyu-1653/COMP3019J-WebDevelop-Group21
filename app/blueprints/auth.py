@@ -24,6 +24,7 @@ from app.db import connect
 auth_bp = Blueprint("auth", __name__)
 
 
+# 逐层解码登录后的跳转地址，拒绝藏在编码里的外部链接。
 def _safe_next(value):
     if not value:
         return None
@@ -43,10 +44,12 @@ def _safe_next(value):
     return None
 
 
+# 没有指定返回地址时，馆员进入工作台，读者进入个人主页。
 def _landing_page():
     return url_for("desk.index" if session.get("role") == "librarian" else "account.dashboard")
 
 
+# 登录过期时，普通页面保留原查询条件，异步请求返回登录链接。
 def login_required(view):
     """Send anonymous visitors to /login. Week 5 session style, not Flask-Login."""
 
@@ -69,6 +72,7 @@ def login_required(view):
     return wrapped
 
 
+# 先检查登录状态，再按会话中的角色限制访问。
 def role_required(*roles):
     """Require an authenticated user whose role is one of ``roles``."""
 
@@ -90,21 +94,25 @@ def role_required(*roles):
     return decorator
 
 
+# 库存管理等馆员专用页面共用这个权限检查。
 def librarian_required(view):
     return role_required("librarian")(view)
 
 
+# 每次请求刷新会话，连续 60 分钟没有操作就需要重新登录。
 @auth_bp.record_once
 def _configure_sessions(state):
     state.app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=60)
     state.app.config["SESSION_REFRESH_EACH_REQUEST"] = True
 
 
+# 让模板里的登录、退出和账户表单共用当前会话的令牌。
 @auth_bp.app_context_processor
 def inject_csrf_token():
     return {"account_csrf_token": account_csrf_token}
 
 
+# 给导航栏提供当前用户信息，仅读者需要查询未读通知数。
 @auth_bp.app_context_processor
 def inject_current_user():
     if not session.get("user_id"):
@@ -127,6 +135,7 @@ def inject_current_user():
     }
 
 
+# 用参数传入用户名，避免把输入内容当成 SQL 执行。
 def _find_user(username):
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute(
@@ -140,6 +149,7 @@ def _find_user(username):
         return cursor.fetchone()
 
 
+# 已登录用户直接返回目标页面，避免重复登录。
 @auth_bp.get("/login")
 def login():
     next_url = _safe_next(request.args.get("next")) or ""
@@ -148,6 +158,7 @@ def login():
     return render_template("auth/login.html", username="", next_url=next_url)
 
 
+# 先检查令牌和输入长度，通过密码验证后再建立登录会话。
 @auth_bp.post("/login")
 def login_submit():
     username = request.form.get("username", "").strip()
@@ -186,6 +197,7 @@ def login_submit():
     return redirect(_landing_page(), code=303)
 
 
+# 验证退出请求后只清除当前浏览器的会话。
 @auth_bp.post("/logout")
 def logout():
     if not csrf_is_valid():

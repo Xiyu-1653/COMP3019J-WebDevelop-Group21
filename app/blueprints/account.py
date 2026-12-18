@@ -28,6 +28,7 @@ PROTECTED_POSTS = frozenset({
 })
 
 
+# 对已登录用户的指定 POST 操作校验令牌，未登录请求交给登录检查处理。
 @account_bp.before_request
 def protect_account_actions():
     """Reject signed-in account writes that do not carry this session's token."""
@@ -38,6 +39,7 @@ def protect_account_actions():
     return None
 
 
+# 禁止缓存账户页面和 JSON，避免切换账号后沿用上一位用户的数据。
 @account_bp.after_request
 def private_account_response(response):
     response.headers["Cache-Control"] = "no-store"
@@ -73,6 +75,7 @@ def load_reader_fees(reader_id):
         return get_reader_fees(cursor, reader_id)
 
 
+# 只按会话中的读者编号加载个人主页，忽略网址里传入的身份。
 @account_bp.get("/my")
 @role_required("reader")
 def dashboard():
@@ -246,6 +249,7 @@ def _mark_notices_read(notification_id=None):
     return redirect(url_for("account.notices", page=request.form.get("page", 1, type=int)), code=303)
 
 
+# 改密失败时，异步请求返回错误信息，普通表单重新加载账户资料。
 def _settings_failure(message, status):
     if _wants_json():
         return jsonify(ok=False, message=message), status
@@ -259,6 +263,7 @@ def _settings_failure(message, status):
     return render_template("account/settings.html", profile=profile, form_error=message), status
 
 
+# 读者和馆员都可以查看自己的设置，账户不存在时单独处理。
 @account_bp.get("/my/settings")
 @login_required
 def settings():
@@ -273,6 +278,7 @@ def settings():
     return render_template("account/settings.html", profile=profile)
 
 
+# 用会话中的用户编号改密，表单不能指定其他账户。
 @account_bp.post("/my/settings/password")
 @login_required
 def change_password():

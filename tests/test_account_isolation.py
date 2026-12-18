@@ -43,7 +43,7 @@ class SessionIsolationTests(unittest.TestCase):
                 _account_csrf=token,
             )
 
-    def test_two_browsers_keep_separate_sessions_and_data(self):
+    def test_two_browsers_keep_separate_sessions_and_data(self):  # 两个浏览器分别登录后，各自只能看到自己的账户数据。
         self.sign_in(self.alice, 2, "alice", token="alice-token")
         self.sign_in(self.bob, 3, "bob", token="bob-token")
         seen = []
@@ -71,7 +71,7 @@ class SessionIsolationTests(unittest.TestCase):
         with self.bob.session_transaction() as session:
             self.assertEqual(session["user_id"], 3)
 
-    def test_tabs_in_one_browser_share_one_session(self):
+    def test_tabs_in_one_browser_share_one_session(self):  # 同一浏览器的多个标签页共用登录身份。
         self.sign_in(self.alice, 2, "alice")
         with patch("app.blueprints.account.load_reader_dashboard", return_value=dashboard("Alice")) as load:
             first = self.alice.get("/my")
@@ -81,7 +81,7 @@ class SessionIsolationTests(unittest.TestCase):
         self.assertEqual(load.call_args_list[0].args, (2,))
         self.assertEqual(load.call_args_list[1].args, (2,))
 
-    def test_logout_in_one_browser_leaves_the_other_signed_in(self):
+    def test_logout_in_one_browser_leaves_the_other_signed_in(self):  # 在一个浏览器退出，另一个浏览器仍保持登录。
         self.sign_in(self.alice, 2, "alice", token="alice-token")
         self.sign_in(self.bob, 3, "bob", token="bob-token")
         response = self.alice.post("/logout", data={"csrf_token": "alice-token"})
@@ -95,7 +95,7 @@ class SessionIsolationTests(unittest.TestCase):
         load.assert_called_once_with(3)
         self.assertEqual(self.alice.get("/my").status_code, 302)
 
-    def test_one_sessions_csrf_token_does_not_authorize_the_other(self):
+    def test_one_sessions_csrf_token_does_not_authorize_the_other(self):  # 另一个会话的令牌不能通过当前请求的校验。
         self.sign_in(self.alice, 2, "alice", token="alice-token")
         self.sign_in(self.bob, 3, "bob", token="bob-token")
         with patch("app.blueprints.account.load_renew_loan") as renew:
@@ -107,7 +107,7 @@ class SessionIsolationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         renew.assert_not_called()
 
-    def test_reader_session_cannot_gain_librarian_access(self):
+    def test_reader_session_cannot_gain_librarian_access(self):  # 读者即使直接访问馆员页面也无法获得权限。
         self.sign_in(self.alice, 2, "alice")
         with patch("app.blueprints.catalogue.load_catalogue") as load:
             response = self.alice.get("/inventory")
@@ -117,7 +117,7 @@ class SessionIsolationTests(unittest.TestCase):
         with self.alice.session_transaction() as session:
             self.assertEqual(session["role"], "reader")
 
-    def test_expired_session_rejects_a_protected_write(self):
+    def test_expired_session_rejects_a_protected_write(self):  # 会话过期后拒绝写入，避免继续使用旧身份。
         self.assertEqual(self.app.config["PERMANENT_SESSION_LIFETIME"], timedelta(minutes=60))
         serializer = self.app.session_interface.get_signing_serializer(self.app)
         with patch("itsdangerous.timed.time.time", return_value=1_000_000):
@@ -134,7 +134,7 @@ class SessionIsolationTests(unittest.TestCase):
         self.assertIn("next=/my", response.location)
         renew.assert_not_called()
 
-    def test_signing_in_again_does_not_replay_the_rejected_post(self):
+    def test_signing_in_again_does_not_replay_the_rejected_post(self):  # 重新登录后不会再次提交之前被拒绝的表单。
         with patch("app.blueprints.account.load_renew_loan") as renew:
             denied = self.alice.post("/loans/10/renew")
         renew.assert_not_called()

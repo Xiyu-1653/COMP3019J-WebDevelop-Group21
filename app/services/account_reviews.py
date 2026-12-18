@@ -34,6 +34,7 @@ _TITLE_REVIEWS_SQL = """
 """
 
 
+# 将书评校验错误和对应的 HTTP 状态码一起传给路由。
 class ReviewError(ValueError):
     """A review the reader can correct, or a book that is not there."""
 
@@ -42,6 +43,7 @@ class ReviewError(ValueError):
         self.status = status
 
 
+# 评分只接受 1 到 5 的整数，排除会被当成整数的布尔值。
 def _clean_rating(rating):
     if isinstance(rating, bool):
         raise ReviewError(INVALID_RATING)
@@ -54,6 +56,7 @@ def _clean_rating(rating):
     return value
 
 
+# 去掉首尾空白，空评论存为 NULL，正文最多保留 1000 个字符。
 def _clean_comment(comment):
     if comment is None:
         return None
@@ -65,6 +68,7 @@ def _clean_comment(comment):
     return text
 
 
+# 没有评分时保留空值，整数平均分省略小数部分。
 def _rounded_average(value):
     if value is None:
         return None
@@ -74,6 +78,7 @@ def _rounded_average(value):
     return rounded
 
 
+# 只返回页面需要的字段，用 mine 表示归属，避免公开用户编号。
 def _public_review(row):
     """Fields a page may show. The account password and raw user id stay out."""
     return {
@@ -89,6 +94,7 @@ def _public_review(row):
     }
 
 
+# 将重复书评、书目不存在和评分越界等数据库错误转换为用户提示。
 def _integrity_message(exc):
     code = exc.args[0] if exc.args else None
     if code == 1062:
@@ -100,6 +106,7 @@ def _integrity_message(exc):
     return None
 
 
+# 写入成功后统一提交，出错时回滚，防止页面误报保存成功。
 def _commit(operation):
     """Run one write. A failed write is rolled back and not reported as saved."""
     with connect() as connection:
@@ -120,11 +127,13 @@ def _commit(operation):
             raise
 
 
+# 只读查询共用连接和游标的管理逻辑。
 def _read(operation):
     with connect() as connection, connection.cursor() as cursor:
         return operation(cursor)
 
 
+# 按书目统计书评数和平均分，供页面在增删改后刷新。
 def _summary(cursor, title_id):
     cursor.execute(
         """
@@ -140,6 +149,7 @@ def _summary(cursor, title_id):
     return {"review_count": count, "average_rating": average}
 
 
+# 重新读取写入后的书评，并根据当前用户判断归属。
 def _load_review(cursor, review_id, viewer_id):
     cursor.execute(_ONE_REVIEW_SQL, (review_id,))
     row = cursor.fetchone()
@@ -150,6 +160,7 @@ def _load_review(cursor, review_id, viewer_id):
     return _public_review(owned)
 
 
+# 区分书目不存在和暂无书评，同时判断当前用户是否已评价。
 def load_title_reviews(title_id, viewer_id):
     """Return one book's public reviews, or None when the title does not exist."""
 
@@ -183,6 +194,7 @@ def load_title_reviews(title_id, viewer_id):
     return _read(operation)
 
 
+# 只查询本人写过的书评，最近有改动的排在前面。
 def load_my_reviews(user_id):
     """Return reviews written by this user, newest activity first."""
 
@@ -209,6 +221,7 @@ def load_my_reviews(user_id):
     return _read(operation)
 
 
+# 先检查是否已评价，并发提交时由数据库唯一约束拦截重复书评。
 def create_review(user_id, title_id, rating, comment):
     """Insert one review. The unique key rejects a concurrent second insert."""
     rating_value = _clean_rating(rating)
@@ -237,6 +250,7 @@ def create_review(user_id, title_id, rating, comment):
     return _commit(operation)
 
 
+# 先确认书评归属，更新时再次匹配作者编号，避免修改他人的书评。
 def update_review(user_id, review_id, rating, comment):
     """Update a review only when both the id and the owner match.
 
@@ -270,6 +284,7 @@ def update_review(user_id, review_id, rating, comment):
     return _commit(operation)
 
 
+# 删除时同时匹配书评和作者编号，确认实际删除一条后再统计评分。
 def delete_review(user_id, review_id):
     """Delete a review only when both the id and the owner match."""
 

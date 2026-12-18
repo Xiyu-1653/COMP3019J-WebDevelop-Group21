@@ -4,6 +4,7 @@ from app.db import connect
 from app.services.circulation_service import GRADUATION_FIELDS
 
 
+# 在同一事务里汇总当前读者的借阅、预约和欠费，首页只读取数据。
 def load_reader_dashboard(reader_id):
     """Read one reader's summary and bounded action lists in one transaction.
 
@@ -11,6 +12,7 @@ def load_reader_dashboard(reader_id):
     Reservation transitions remain the reservation module's responsibility.
     """
     with connect() as connection, connection.cursor() as cursor:
+        # 只统计未归还的借阅，用数据库时间区分已逾期和未来三天内到期的书。
         cursor.execute(
             f"""
             SELECT u.graduation_date, {GRADUATION_FIELDS},
@@ -25,6 +27,7 @@ def load_reader_dashboard(reader_id):
             """, (reader_id,),
         )
         summary = dict(cursor.fetchone())
+        # 超过取书期限的预约不计入待取数量，预约状态由预约模块更新。
         cursor.execute(
             """
             SELECT COALESCE(SUM(status = 'waiting'), 0) AS waiting,
@@ -33,6 +36,7 @@ def load_reader_dashboard(reader_id):
             """, (reader_id,),
         )
         summary.update(cursor.fetchone())
+        # 通过借阅记录确定费用归属，没有欠费时金额显示为零。
         cursor.execute(
             """
             SELECT COUNT(*) AS unpaid_count, COALESCE(SUM(f.amount), 0) AS unpaid_amount
@@ -41,6 +45,7 @@ def load_reader_dashboard(reader_id):
             """, (reader_id,),
         )
         summary.update(cursor.fetchone())
+        # 优先显示最早到期的五条在借记录。
         cursor.execute(
             """
             SELECT l.loan_id, l.due_at, (l.due_at <= NOW()) AS overdue,
@@ -53,6 +58,7 @@ def load_reader_dashboard(reader_id):
             """, (reader_id,),
         )
         loans = cursor.fetchall()
+        # 只列出仍可领取的预约，按取书截止时间从早到晚显示前五条。
         cursor.execute(
             """
             SELECT r.reservation_id, r.collect_deadline, t.title_id, t.title

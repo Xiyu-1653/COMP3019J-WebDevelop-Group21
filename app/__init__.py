@@ -23,6 +23,7 @@ def create_app():
 
     load_dotenv(ROOT / ".env")
     app = Flask(__name__)
+    # 优先用环境变量中的密钥签名会话，开发时可使用进程内生成的随机密钥。
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or DEVELOPMENT_SECRET
 
     app.register_blueprint(auth_bp)
@@ -32,6 +33,7 @@ def create_app():
     app.register_blueprint(desk_bp)
     app.register_blueprint(reservations_bp)
 
+    # 禁止缓存 HTML 页面，减少退出后返回旧页面时显示个人信息的风险。
     @app.after_request
     def prevent_stale_pages(response):
         if response.mimetype == "text/html":

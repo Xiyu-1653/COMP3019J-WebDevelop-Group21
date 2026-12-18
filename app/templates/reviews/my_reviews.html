@@ -8,7 +8,7 @@
     </div>
   </div>
   <p class="hint" data-review-page-status role="status" aria-live="polite"></p>
-  {% if reviews is none %}
+  {# 区分书评加载失败和当前读者还没写过书评。 #}{% if reviews is none %}
     <p class="flash" role="alert">Your reviews are temporarily unavailable. Please try again later.</p>
   {% else %}
     <div class="review-list" data-review-list>
@@ -23,7 +23,7 @@
           <p data-review-comment>{{ review.comment or 'No written comment.' }}</p>
           <p class="review-meta">Posted <span data-review-created>{{ review.created_at }}</span></p>
           <p class="review-meta">Updated <span data-review-updated>{{ review.updated_at }}</span></p>
-          <form class="account-form" method="post" data-review-edit
+          {# 保留普通表单提交方式，关闭脚本后仍可编辑书评。 #}<form class="account-form" method="post" data-review-edit
                 action="{{ url_for('reviews.edit_review', review_id=review.review_id) }}">
             <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">
             <input type="hidden" name="return_to" value="mine">

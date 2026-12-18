@@ -27,10 +27,12 @@ RUN_FLAG = "RUN_ACCOUNT_DB_TESTS"
 URL_ENV = "ACCOUNT_TEST_DATABASE_URL"
 
 
+# 只有显式开启测试并提供测试库地址时才运行。
 def _selected():
     return os.environ.get(RUN_FLAG) == "1" and bool(os.environ.get(URL_ENV, "").strip())
 
 
+# 等所有线程到齐后一起执行，收集每个操作的返回值或异常。
 def _race(actions):
     """Start every action only after all threads are waiting. No sleep."""
     barrier = Barrier(len(actions))
@@ -53,6 +55,7 @@ def _race(actions):
 class AccountDatabaseTests(unittest.TestCase):
     original_url = None
 
+    # 检查测试库名称与应用库隔离，避免测试数据写入业务库。
     @classmethod
     def setUpClass(cls):
         from app.db import load_env, parse_database_url
@@ -97,6 +100,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.copies = []
         self.loans = []
 
+    # 每轮测试后清理本轮创建的数据，避免影响下一轮。
     def tearDown(self):
         with self.connect() as connection, connection.cursor() as cursor:
             for user_id in self.users:
@@ -207,7 +211,7 @@ class AccountDatabaseTests(unittest.TestCase):
             )
             return cursor.fetchall()
 
-    def test_one_user_cannot_save_two_reviews_of_the_same_book(self):
+    def test_one_user_cannot_save_two_reviews_of_the_same_book(self):  # 同一读者同时评价同一本书只能保存一条。
         reader = self.add_user("a")
         title_id = self.add_title()
         alice = self.client(reader)
@@ -228,7 +232,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(rows[0]["user_id"], reader)
         self.assertIn(rows[0]["comment"], ("first", "second"))
 
-    def test_repeat_create_after_a_saved_review_does_not_duplicate_it(self):
+    def test_repeat_create_after_a_saved_review_does_not_duplicate_it(self):  # 重复提交已保存的书评不会产生副本。
         reader = self.add_user("a")
         title_id = self.add_title()
         create_review(reader, title_id, 5, "saved")
@@ -238,7 +242,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(len(self.review_rows(title_id)), 1)
         self.assertEqual(self.review_rows(title_id)[0]["comment"], "saved")
 
-    def test_different_readers_can_review_one_book_at_the_same_time(self):
+    def test_different_readers_can_review_one_book_at_the_same_time(self):  # 不同读者可同时评价同一本书。
         first = self.add_user("a")
         second = self.add_user("b")
         title_id = self.add_title()
@@ -251,7 +255,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual({(row["user_id"], row["comment"]) for row in rows},
                          {(first, "alpha"), (second, "beta")})
 
-    def test_reviews_of_different_books_do_not_block_each_other(self):
+    def test_reviews_of_different_books_do_not_block_each_other(self):  # 不同书目的评价可以分别保存。
         reader = self.add_user("a")
         first = self.add_title("a")
         second = self.add_title("b")
@@ -263,7 +267,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(len(self.review_rows(first)), 1)
         self.assertEqual(len(self.review_rows(second)), 1)
 
-    def test_concurrent_edits_keep_one_complete_review(self):
+    def test_concurrent_edits_keep_one_complete_review(self):  # 并发编辑后保留一次完整的修改。
         reader = self.add_user("a")
         title_id = self.add_title()
         review_id = create_review(reader, title_id, 3, "original")["review"]["review_id"]
@@ -276,7 +280,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIn((rows[0]["rating"], rows[0]["comment"]), ((5, "AAAA"), (1, "BBBB")))
 
-    def test_edit_and_delete_leave_no_partial_review(self):
+    def test_edit_and_delete_leave_no_partial_review(self):  # 编辑和删除同时发生时不留下残缺记录。
         reader = self.add_user("a")
         title_id = self.add_title()
         review_id = create_review(reader, title_id, 5, "going")["review"]["review_id"]
@@ -286,7 +290,7 @@ class AccountDatabaseTests(unittest.TestCase):
         ])
         self.assertEqual(self.review_rows(title_id), ())
 
-    def test_deleting_twice_leaves_the_review_absent(self):
+    def test_deleting_twice_leaves_the_review_absent(self):  # 重复删除后书评仍不存在。
         reader = self.add_user("a")
         title_id = self.add_title()
         review_id = create_review(reader, title_id, 5, "once")["review"]["review_id"]
@@ -295,7 +299,7 @@ class AccountDatabaseTests(unittest.TestCase):
             delete_review(reader, review_id)
         self.assertEqual(self.review_rows(title_id), ())
 
-    def test_deleted_review_cannot_be_edited_from_a_stale_page(self):
+    def test_deleted_review_cannot_be_edited_from_a_stale_page(self):  # 旧页面不能重新编辑已删除的书评。
         reader = self.add_user("a")
         title_id = self.add_title()
         review_id = create_review(reader, title_id, 5, "old")["review"]["review_id"]
@@ -309,7 +313,7 @@ class AccountDatabaseTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(self.review_rows(title_id), ())
 
-    def test_only_one_password_change_from_the_same_old_password_commits(self):
+    def test_only_one_password_change_from_the_same_old_password_commits(self):  # 两个请求同时用旧密码改密，只允许一个成功，并核对最终保存的密码。
         reader = self.add_user("a", password="old-password")
         results = _race([
             lambda: update_password(reader, "old-password", "new-password-a", "new-password-a"),

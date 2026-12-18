@@ -43,7 +43,7 @@ class AccountEntryTests(unittest.TestCase):
         payload.update(data)
         return self.client.post("/login", data=payload)
 
-    def test_session_is_sixty_minutes_and_expires_when_inactive(self):
+    def test_session_is_sixty_minutes_and_expires_when_inactive(self):  # 验证会话有效期为 60 分钟，超时后需要重新登录。
         self.assertEqual(self.app.config["PERMANENT_SESSION_LIFETIME"], timedelta(minutes=60))
         self.assertTrue(self.app.config["SESSION_REFRESH_EACH_REQUEST"])
         serializer = self.app.session_interface.get_signing_serializer(self.app)
@@ -55,7 +55,7 @@ class AccountEntryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.location)
 
-    def test_login_preserves_search_and_filters(self):
+    def test_login_preserves_search_and_filters(self):  # 登录后返回原搜索页，保留关键词和筛选条件。
         target = "/catalogue?q=Algorithms&category=Computing&page=2"
         response = self.client.get(target)
         query = parse_qs(urlsplit(response.location).query)
@@ -68,20 +68,20 @@ class AccountEntryTests(unittest.TestCase):
             response = self.post_login({"username": "alice", "password": "pass", "next": query["next"][0]})
         self.assertEqual(response.location, target)
 
-    def test_encoded_external_redirects_are_rejected(self):
+    def test_encoded_external_redirects_are_rejected(self):  # 对外部地址进行编码也不能绕过跳转检查。
         for value in ["//evil.test", "/\\evil.test", "/%5cevil.test", "/%2fevil.test",
                       "/%252fevil.test", "/\nevil.test", "/%0devil.test"]:
             with self.subTest(value=value):
                 self.assertIsNone(_safe_next(value))
         self.assertEqual(_safe_next("/catalogue?q=Clean%20Code"), "/catalogue?q=Clean%20Code")
 
-    def test_expired_write_returns_to_account_instead_of_replaying_post_url(self):
+    def test_expired_write_returns_to_account_instead_of_replaying_post_url(self):  # 写操作过期后返回账户页，避免用 GET 重新访问提交地址。
         with patch("app.blueprints.account.load_renew_loan") as renew:
             response = self.client.post("/loans/10/renew")
         renew.assert_not_called()
         self.assertEqual(parse_qs(urlsplit(response.location).query)["next"], ["/my"])
 
-    def test_invalid_form_does_not_query_database(self):
+    def test_invalid_form_does_not_query_database(self):  # 登录信息不合要求时不查数据库。
         for data in [{}, {"username": "  ", "password": "x"},
                      {"username": "alice", "password": ""},
                      {"username": "x" * 51, "password": "x"},
@@ -90,13 +90,13 @@ class AccountEntryTests(unittest.TestCase):
                 self.assertEqual(self.post_login(data).status_code, 400)
                 find.assert_not_called()
 
-    def test_login_database_failure_does_not_expose_details(self):
+    def test_login_database_failure_does_not_expose_details(self):  # 登录查询失败时不向用户显示数据库错误详情。
         with patch("app.blueprints.auth._find_user", side_effect=RuntimeError("PRIVATE_DB_HOST")):
             response = self.post_login({"username": "alice", "password": "pass"})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn(b"PRIVATE_DB_HOST", response.data)
 
-    def test_dashboard_uses_only_session_identity(self):
+    def test_dashboard_uses_only_session_identity(self):  # 在网址中指定其他用户编号也只能查看自己的主页。
         self.sign_in()
         with patch("app.blueprints.account.load_reader_dashboard", return_value=dashboard_data()) as load:
             response = self.client.get("/my?reader_id=999")
@@ -106,7 +106,7 @@ class AccountEntryTests(unittest.TestCase):
                      b"Self-service", b"My Reviews", b"Account Settings"]:
             self.assertIn(text, response.data)
 
-    def test_graduation_reminder_window(self):
+    def test_graduation_reminder_window(self):  # 检查毕业提醒在规定时间范围内才出现。
         self.sign_in()
         for days in (None, 31, 30, 14, -1):
             data = dashboard_data()
@@ -116,7 +116,7 @@ class AccountEntryTests(unittest.TestCase):
             self.assertEqual(b"Graduation date:" in page, days in (30, 14, -1))
             self.assertEqual(b"renewal are closed" in page, days in (14, -1))
 
-    def test_dashboard_failure_is_distinct_from_empty_account(self):
+    def test_dashboard_failure_is_distinct_from_empty_account(self):  # 区分主页加载失败和账户暂无记录。
         self.sign_in()
         with patch("app.blueprints.account.load_reader_dashboard", side_effect=RuntimeError("PRIVATE_DB_HOST")):
             response = self.client.get("/my")
@@ -125,14 +125,14 @@ class AccountEntryTests(unittest.TestCase):
         self.assertNotIn(b"You have no books", response.data)
         self.assertIn(b"temporarily unavailable", response.data)
 
-    def test_dashboard_blocks_anonymous_and_librarian_before_loading(self):
+    def test_dashboard_blocks_anonymous_and_librarian_before_loading(self):  # 未登录用户和馆员都不能触发读者主页查询。
         with patch("app.blueprints.account.load_reader_dashboard") as load:
             self.assertIn("/login", self.client.get("/my").location)
             self.sign_in("librarian")
             self.assertTrue(self.client.get("/my").location.endswith("/desk"))
         load.assert_not_called()
 
-    def test_dashboard_queries_are_read_only_and_reader_scoped(self):
+    def test_dashboard_queries_are_read_only_and_reader_scoped(self):  # 主页查询只读，并按当前读者编号限制结果。
         connection = MagicMock()
         connection.__enter__.return_value = connection
         cursor = connection.cursor.return_value.__enter__.return_value
@@ -152,11 +152,11 @@ class AccountEntryTests(unittest.TestCase):
         self.assertEqual(data["loans"], [])
         connection.commit.assert_not_called()
 
-    def test_login_form_includes_csrf_token(self):
+    def test_login_form_includes_csrf_token(self):  # 登录表单包含当前会话的防伪令牌。
         response = self.client.get("/login")
         self.assertIn(b'name="csrf_token"', response.data)
 
-    def test_login_without_csrf_does_not_query_or_sign_in(self):
+    def test_login_without_csrf_does_not_query_or_sign_in(self):  # 缺少令牌时不查询用户，也不建立登录会话。
         with patch("app.blueprints.auth._find_user") as find:
             response = self.client.post("/login", data={"username": "alice", "password": "secret-pass"})
         self.assertEqual(response.status_code, 400)
@@ -167,7 +167,7 @@ class AccountEntryTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             self.assertNotIn("user_id", session)
 
-    def test_logout_without_csrf_keeps_the_session(self):
+    def test_logout_without_csrf_keeps_the_session(self):  # 缺少令牌的退出请求不能清除登录状态。
         self.sign_in()
         response = self.client.post("/logout")
         self.assertEqual(response.status_code, 400)

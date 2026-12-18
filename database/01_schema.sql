@@ -29,6 +29,7 @@ CREATE TABLE system_config (
 -- ---------------------------------------------------------------------------
 -- Users
 -- ---------------------------------------------------------------------------
+-- 用户名唯一，密码只保存哈希。读者必须有类别，馆员的类别必须为空。
 CREATE TABLE user (
     user_id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
     username         VARCHAR(50)  NOT NULL,

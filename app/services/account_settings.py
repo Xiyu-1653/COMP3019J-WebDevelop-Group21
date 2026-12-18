@@ -12,6 +12,7 @@ PASSWORD_MIN = 8
 PASSWORD_MAX = 1024
 
 
+# 把改密失败原因和对应的 HTTP 状态码一起交给路由。
 class PasswordError(ValueError):
     """A password change the user can correct."""
 
@@ -20,6 +21,7 @@ class PasswordError(ValueError):
         self.status = status
 
 
+# 设置页只读取展示所需的账户资料，不返回密码哈希。
 def load_account(user_id):
     """Return the public profile for one account, or None if it does not exist."""
     with connect() as connection, connection.cursor() as cursor:
@@ -38,6 +40,7 @@ def load_account(user_id):
         return cursor.fetchone()
 
 
+# 先检查密码长度、两次输入是否一致以及新旧密码是否相同，避免无效请求访问数据库。
 def _validate_new_password(current_password, new_password, confirm_password):
     if (
         not isinstance(current_password, str)
@@ -58,6 +61,7 @@ def _validate_new_password(current_password, new_password, confirm_password):
         raise PasswordError("Choose a new password that is different from your current password.")
 
 
+# 更新时同时匹配用户编号和旧哈希，防止两个会话用同一个旧密码先后覆盖修改。
 def update_password(user_id, current_password, new_password, confirm_password):
     """Replace this account's password after the current one checks out.
 

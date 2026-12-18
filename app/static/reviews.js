@@ -4,6 +4,7 @@
   const csrf = document.querySelector('meta[name="account-csrf-token"]')?.content || '';
   let reviewBusy = false;
 
+  // 显示操作结果，会话过期时提供重新登录的入口。
   function feedback(node, message, loginUrl) {
     if (!node) return;
     node.textContent = message || '';
@@ -25,6 +26,7 @@
     return template.replace('/0/', `/${id}/`);
   }
 
+  // 用服务端返回的书评数和平均分刷新页面。
   function updateSummary(count, average) {
     const node = document.querySelector('[data-review-summary]');
     if (!node || count == null) return;
@@ -32,6 +34,7 @@
     node.textContent = average == null ? `${count} ${noun}` : `${count} ${noun} · Average ${average} out of 5`;
   }
 
+  // 根据列表中是否还有书评切换空白提示。
   function syncEmpty() {
     const empty = document.querySelector('[data-review-empty]');
     if (empty) empty.hidden = document.querySelectorAll('[data-review-card]').length > 0;
@@ -77,6 +80,7 @@
     return label;
   }
 
+  // 修改成功后同步更新书评内容和编辑表单。
   function applyReview(card, review) {
     if (!card || !review) return;
     const rating = card.querySelector('[data-review-rating]');
@@ -92,6 +96,7 @@
     });
   }
 
+  // 用 DOM 节点创建新书评，避免把评论正文当作 HTML 执行。
   function addReviewCard(review) {
     const list = document.querySelector('[data-review-list]');
     const id = reviewId(review);
@@ -169,6 +174,7 @@
     syncEmpty();
   }
 
+  // 随表单发送当前会话的令牌，并检查响应是否为 JSON。
   async function post(form) {
     const response = await fetch(form.action, {
       method: 'POST',
@@ -180,6 +186,7 @@
     return { response, data: await response.json() };
   }
 
+  // 只接管书评表单，上一次请求完成前阻止重复提交。
   document.addEventListener('submit', async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;

@@ -65,6 +65,7 @@ def _page_link(page, q, field, category, available_only):
 
 
 # 目录页：处理搜索、筛选和分页。
+# 读者和馆员登录后都能查书。
 @catalogue_bp.get("/catalogue")
 @login_required
 def index():
@@ -184,6 +185,7 @@ def _render_inventory(catalogue, error=None, copy_form=None):
 
 
 # 仅馆员可访问的库存管理页。
+# 库存操作还要检查馆员身份，读者直接访问网址也无法进入。
 @catalogue_bp.get("/inventory")
 @librarian_required
 def inventory():

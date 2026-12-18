@@ -105,7 +105,7 @@ class ReviewBoundaryTests(unittest.TestCase):
                 reader_category="undergraduate", _account_csrf="test-csrf",
             )
 
-    def test_empty_comment_is_stored_as_null_and_over_limit_is_rejected(self):
+    def test_empty_comment_is_stored_as_null_and_over_limit_is_rejected(self):  # 空评论存为 NULL，超长评论被拒绝。
         connection = MagicMock()
         connection.__enter__.return_value = connection
         cursor = connection.cursor.return_value.__enter__.return_value
@@ -128,7 +128,7 @@ class ReviewBoundaryTests(unittest.TestCase):
                         create_review(2, 1, rating, comment)
             connect.assert_not_called()
 
-    def test_unknown_and_non_numeric_ids_do_not_write(self):
+    def test_unknown_and_non_numeric_ids_do_not_write(self):  # 不存在或非数字的编号不能触发写入。
         with patch("app.services.account_reviews.load_title_reviews", return_value=None) as load:
             self.assertEqual(self.client.get("/titles/0/reviews").status_code, 404)
             text_id = self.client.get("/titles/abc/reviews")
@@ -145,7 +145,7 @@ class ReviewBoundaryTests(unittest.TestCase):
         update.assert_called_once_with(2, 0, "4", "x")
         delete.assert_not_called()
 
-    def test_comment_payload_is_not_executed_as_sql(self):
+    def test_comment_payload_is_not_executed_as_sql(self):  # 评论中的 SQL 片段只作为文本保存。
         payload = "'; DROP TABLE review; --"
         connection = MagicMock()
         connection.__enter__.return_value = connection

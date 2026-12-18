@@ -22,7 +22,7 @@
     {% if form_error %}
       <p class="flash" role="alert">{{ form_error }}</p>
     {% endif %}
-    {% if data.can_write %}
+    {# 只有允许发表书评的读者才显示新增表单。 #}{% if data.can_write %}
       <form class="library-panel account-form" method="post" id="write-review"
             action="{{ url_for('reviews.create_review', title_id=data.title.title_id) }}" data-review-create>
         <h2>Write a review</h2>
@@ -44,7 +44,7 @@
           <p data-review-comment>{{ review.comment or 'No written comment.' }}</p>
           <p class="review-meta">Posted <span data-review-created>{{ review.created_at }}</span></p>
           <p class="review-meta">Updated <span data-review-updated>{{ review.updated_at }}</span></p>
-          {% if current_user.role == 'reader' and review.mine %}
+          {# 只给书评作者显示编辑和删除按钮，服务层还会检查归属。 #}{% if current_user.role == 'reader' and review.mine %}
             <form class="account-form" method="post" data-review-edit
                   action="{{ url_for('reviews.edit_review', review_id=review.review_id) }}">
               <input type="hidden" name="csrf_token" value="{{ account_csrf_token() }}">

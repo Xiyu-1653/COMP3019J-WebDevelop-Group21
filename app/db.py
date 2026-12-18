@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = ROOT / ".env"
 
 
+# 从项目根目录读取数据库配置，保留环境中已有的值。
 def load_env() -> None:
     if not ENV_FILE.exists():
         return
@@ -28,6 +29,7 @@ def load_env() -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
+# 校验 MySQL 地址，并还原用户名和密码中的转义字符。
 def parse_database_url(url: str) -> dict:
     parsed = urlparse(url)
     if parsed.scheme not in {"mysql", "mysql+pymysql"}:
@@ -47,6 +49,7 @@ def parse_database_url(url: str) -> dict:
 load_env()
 
 
+# 每次调用新建连接，优先使用 DATABASE_URL，否则读取各项 DB_* 配置。
 def connect():
     """Return a new connection using DATABASE_URL, or the DB_* variables."""
     database_url = os.environ.get("DATABASE_URL", "").strip()

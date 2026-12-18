@@ -40,7 +40,7 @@ class PasswordServiceTests(unittest.TestCase):
         guard.start()
         self.addCleanup(guard.stop)
 
-    def test_rejected_passwords_do_not_touch_the_database(self):
+    def test_rejected_passwords_do_not_touch_the_database(self):  # 无效的密码输入在连接数据库前就被拒绝。
         current = "current-password"
         cases = (
             ("", "updated-password", "updated-password"),
@@ -56,7 +56,7 @@ class PasswordServiceTests(unittest.TestCase):
                     update_password(2, *values)
                 connect.assert_not_called()
 
-    def test_wrong_current_password_does_not_write(self):
+    def test_wrong_current_password_does_not_write(self):  # 当前密码错误时不执行更新。
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
         with patch("app.services.account_settings.connect", return_value=connection):
@@ -66,7 +66,7 @@ class PasswordServiceTests(unittest.TestCase):
         self.assertFalse(any("UPDATE" in call.args[0] for call in cursor.execute.call_args_list))
         connection.commit.assert_not_called()
 
-    def test_correct_password_is_stored_as_a_hash_for_that_user_only(self):
+    def test_correct_password_is_stored_as_a_hash_for_that_user_only(self):  # 只更新当前账户，并验证保存的哈希能匹配新密码。
         connection, cursor = mock_connection()
         original = generate_password_hash("current-password")
         cursor.fetchone.return_value = {"password_hash": original}
@@ -84,7 +84,7 @@ class PasswordServiceTests(unittest.TestCase):
         self.assertFalse(check_password_hash(params[0], "current-password"))
         connection.commit.assert_called_once()
 
-    def test_password_of_8_and_1024_characters_is_accepted(self):
+    def test_password_of_8_and_1024_characters_is_accepted(self):  # 新密码长度刚好为 8 或 1024 个字符时都能通过。
         for length in (8, 1024):
             with self.subTest(length=length):
                 connection, cursor = mock_connection()
@@ -95,7 +95,7 @@ class PasswordServiceTests(unittest.TestCase):
                 stored = cursor.execute.call_args.args[1][0]
                 self.assertTrue(check_password_hash(stored, updated))
 
-    def test_lost_password_race_does_not_commit(self):
+    def test_lost_password_race_does_not_commit(self):  # 旧哈希已变化时不提交本次修改。
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
         cursor.rowcount = 0
@@ -141,7 +141,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         data.update(overrides)
         return data
 
-    def test_reader_and_librarian_can_view_their_own_settings(self):
+    def test_reader_and_librarian_can_view_their_own_settings(self):  # 读者和馆员都能查看各自的设置。
         self.sign_in()
         with patch("app.blueprints.account.load_account", return_value=PROFILE) as load:
             reader = self.client.get("/my/settings?user_id=999")
@@ -165,7 +165,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         self.assertIn(b"Librarian", librarian.data)
         self.assertNotIn(b"Reader category", librarian.data)
 
-    def test_anonymous_visitors_cannot_view_or_change_settings(self):
+    def test_anonymous_visitors_cannot_view_or_change_settings(self):  # 未登录用户不能查看资料或修改密码。
         with patch("app.blueprints.account.load_account") as load, \
              patch("app.blueprints.account.update_password") as update:
             viewing = self.client.get("/my/settings")
@@ -175,7 +175,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         load.assert_not_called()
         update.assert_not_called()
 
-    def test_correct_password_updates_only_the_session_user_and_keeps_the_login(self):
+    def test_correct_password_updates_only_the_session_user_and_keeps_the_login(self):  # 忽略表单中的其他用户编号，改密成功后保持登录。
         self.sign_in()
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
@@ -193,7 +193,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
             self.assertEqual(session["user_id"], 2)
             self.assertIn("Password updated.", [text for _, text in session["_flashes"]])
 
-    def test_password_changed_elsewhere_returns_409_and_does_not_commit(self):
+    def test_password_changed_elsewhere_returns_409_and_does_not_commit(self):  # 其他会话已改密时返回 409，不覆盖新密码。
         self.sign_in()
         connection, cursor = mock_connection()
         cursor.fetchone.return_value = {"password_hash": generate_password_hash("current-password")}
@@ -209,7 +209,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         self.assertNotIn("current-password", response.get_data(as_text=True))
         connection.commit.assert_not_called()
 
-    def test_wrong_current_password_is_rejected(self):
+    def test_wrong_current_password_is_rejected(self):  # 当前密码不正确时拒绝修改。
         self.sign_in()
         stored = generate_password_hash("current-password")
         connection, cursor = mock_connection()
@@ -226,7 +226,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         self.assertNotIn(stored.encode(), response.data)
         self.assertFalse(any("UPDATE" in call.args[0] for call in cursor.execute.call_args_list))
 
-    def test_mismatched_and_short_passwords_are_rejected(self):
+    def test_mismatched_and_short_passwords_are_rejected(self):  # 两次输入不一致或新密码太短时拒绝修改。
         self.sign_in()
         cases = (
             {"new_password": "updated-password", "confirm_password": "other-password"},
@@ -242,7 +242,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
             connect.assert_not_called()
             self.assertNotIn(b"Password updated.", response.data)
 
-    def test_csrf_failure_does_not_update_the_password(self):
+    def test_csrf_failure_does_not_update_the_password(self):  # 令牌校验失败时不更新密码。
         self.sign_in()
         for token in ("", "wrong"):
             with self.subTest(token=token), patch("app.blueprints.account.update_password") as update:
@@ -255,7 +255,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
             self.assertFalse(response.json["ok"])
             update.assert_not_called()
 
-    def test_database_error_does_not_leak_internal_details(self):
+    def test_database_error_does_not_leak_internal_details(self):  # 数据库异常时不向用户暴露内部错误。
         self.sign_in()
         with patch("app.blueprints.account.update_password", side_effect=RuntimeError("PRIVATE_DB_HOST")), \
              patch("app.blueprints.account.load_account", return_value=PROFILE):
@@ -265,7 +265,7 @@ class AccountSettingsRouteTests(unittest.TestCase):
         self.assertNotIn(b"Traceback", response.data)
         self.assertIn(b"Could not update your password", response.data)
 
-    def test_settings_read_failure_is_not_an_empty_profile(self):
+    def test_settings_read_failure_is_not_an_empty_profile(self):  # 资料读取失败时显示错误，避免误显示为空账户。
         self.sign_in()
         with patch("app.blueprints.account.load_account", side_effect=RuntimeError("PRIVATE_DB_HOST")):
             response = self.client.get("/my/settings")
