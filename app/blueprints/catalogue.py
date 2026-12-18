@@ -13,16 +13,17 @@ CATALOGUE_PAGE_SIZE = 12
 _SEARCH_FIELDS = ("all", "title", "author", "isbn")
 
 
+# 返回 catalogue 服务（数据库连接 + 查询模块），供路由调用。
 def load_catalogue():
-    """Return the catalogue service used by these routes."""
     return {"connect": connect, "queries": queries}
 
 
+# 返回预约模块服务，用于跨模块分配副本。
 def load_reservations():
-    """Return the reservation service used by these routes."""
     return {"allocation": reservation_allocation}
 
 
+# 渲染 catalogue 未接入时的占位页。
 def _placeholder(heading, detail):
     return render_template(
         "placeholder.html",
@@ -32,8 +33,8 @@ def _placeholder(heading, detail):
     )
 
 
+# 副本变为可借时，把它分配给排队中的下一位读者。
 def _allocate_if_available(cursor, copy_id, status):
-    """Give a newly available copy to the next reader waiting for it."""
     if status != "available":
         return
     reservations = load_reservations()
@@ -41,8 +42,8 @@ def _allocate_if_available(cursor, copy_id, status):
         reservations["allocation"].allocate_available_copy(cursor, copy_id)
 
 
+# 只保留非默认的筛选参数，让分页链接更简洁。
 def _filter_args(q, field, category, available_only):
-    """Return the non-default query args so pagination links stay readable."""
     args = {}
     if q:
         args["q"] = q
@@ -55,14 +56,15 @@ def _filter_args(q, field, category, available_only):
     return args
 
 
+# 生成保留当前搜索和筛选条件的分页链接。
 def _page_link(page, q, field, category, available_only):
-    """Build a catalogue URL that preserves the current search and filters."""
     args = _filter_args(q, field, category, available_only)
     if page and page != 1:
         args["page"] = page
     return url_for("catalogue.index", **args)
 
 
+# 目录页：处理搜索、筛选和分页。
 @catalogue_bp.get("/catalogue")
 @login_required
 def index():
@@ -138,6 +140,7 @@ def index():
     )
 
 
+# 书籍详情页：返回一本书的信息和它的实体副本。
 @catalogue_bp.get("/title/<int:title_id>")
 @login_required
 def title_detail(title_id):
@@ -157,6 +160,7 @@ def title_detail(title_id):
     return render_template("catalogue/title.html", title=title, copies=copies), status
 
 
+# 渲染库存页，含标题列表和副本表单状态。
 def _render_inventory(catalogue, error=None, copy_form=None):
     titles, categories = [], []
     load_error = None
@@ -179,6 +183,7 @@ def _render_inventory(catalogue, error=None, copy_form=None):
     )
 
 
+# 仅馆员可访问的库存管理页。
 @catalogue_bp.get("/inventory")
 @librarian_required
 def inventory():
@@ -191,6 +196,7 @@ def inventory():
     return _render_inventory(catalogue)
 
 
+# 渲染编辑已有书名用的表单页。
 @catalogue_bp.get("/titles/<int:title_id>/edit")
 @librarian_required
 def edit_title(title_id):
@@ -211,6 +217,7 @@ def edit_title(title_id):
     )
 
 
+# 处理新增一本书的表单提交（仅馆员）。
 @catalogue_bp.post("/titles")
 @librarian_required
 def create_title():
@@ -240,6 +247,7 @@ def create_title():
     return redirect(url_for("catalogue.inventory"))
 
 
+# 处理编辑已有书名的表单提交（仅馆员）。
 @catalogue_bp.post("/titles/<int:title_id>")
 @librarian_required
 def update_title(title_id):
@@ -270,6 +278,7 @@ def update_title(title_id):
     return redirect(url_for("catalogue.title_detail", title_id=title_id))
 
 
+# 处理注册一个实体副本的表单提交（仅馆员）。
 @catalogue_bp.post("/copies")
 @librarian_required
 def create_copy():
@@ -313,6 +322,7 @@ def create_copy():
     return redirect(url_for("catalogue.inventory"))
 
 
+# 处理修改副本状态的表单提交（仅馆员）。
 @catalogue_bp.post("/copies/<int:copy_id>/status")
 @librarian_required
 def update_copy_status(copy_id):

@@ -16,23 +16,27 @@ from app.services import catalogue_queries as queries
 from app.db import connect
 
 
+# 是否配置了数据库（未配置则整个测试跳过）。
 def _database_configured():
     return bool(os.environ.get("DATABASE_URL")) or "DB_PASSWORD" in os.environ
 
 
 @unittest.skipUnless(_database_configured(), "No database configured; set DATABASE_URL")
 class CatalogueQueryTests(unittest.TestCase):
+    # 测试数据库连接：能执行一条最简单的查询。
     def test_connection(self):
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute("SELECT 1 AS one")
             self.assertEqual(cursor.fetchone()["one"], 1)
 
+    # 测试 count_titles 与原始 COUNT(*) 结果一致。
     def test_count_titles_matches_table(self):
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute("SELECT COUNT(*) AS n FROM title")
             expected = cursor.fetchone()["n"]
             self.assertEqual(queries.count_titles(cursor), expected)
 
+    # 测试 get_all_titles 返回带预期字段的字典列表，且最新在前。
     def test_get_all_titles_has_expected_shape(self):
         with connect() as connection, connection.cursor() as cursor:
             titles = queries.get_all_titles(cursor)
@@ -48,6 +52,7 @@ class CatalogueQueryTests(unittest.TestCase):
         created = [t["created_at"] for t in titles]
         self.assertEqual(created, sorted(created, reverse=True))
 
+    # 测试 get_title 返回种子数据里的 Clean Code。
     def test_get_title(self):
         with connect() as connection, connection.cursor() as cursor:
             title = queries.get_title(cursor, 1)
@@ -56,10 +61,12 @@ class CatalogueQueryTests(unittest.TestCase):
         self.assertEqual(title["author"], "Robert C. Martin")
         self.assertEqual(title["isbn"], "9780132350884")
 
+    # 测试 get_title 对不存在的 id 返回 None。
     def test_get_title_missing_returns_none(self):
         with connect() as connection, connection.cursor() as cursor:
             self.assertIsNone(queries.get_title(cursor, 999999))
 
+    # 测试 find_title_id_by_name 大小写不敏感匹配，空白返回 None。
     def test_find_title_id_by_name(self):
         with connect() as connection, connection.cursor() as cursor:
             self.assertEqual(queries.find_title_id_by_name(cursor, "Clean Code"), 1)
@@ -67,6 +74,7 @@ class CatalogueQueryTests(unittest.TestCase):
             self.assertIsNone(queries.find_title_id_by_name(cursor, "No Such Title"))
             self.assertIsNone(queries.find_title_id_by_name(cursor, "   "))
 
+    # 测试 get_copies_for_title 返回该书的三个种子副本。
     def test_get_copies_for_title(self):
         with connect() as connection, connection.cursor() as cursor:
             copies = queries.get_copies_for_title(cursor, 1)
@@ -76,6 +84,7 @@ class CatalogueQueryTests(unittest.TestCase):
             {"KB-0001", "KB-0002", "KB-0003"},
         )
 
+    # 测试 count_available_copies 与原始可借数查询一致。
     def test_count_available_copies(self):
         with connect() as connection, connection.cursor() as cursor:
             for title_id in (1, 4):
@@ -90,6 +99,7 @@ class CatalogueQueryTests(unittest.TestCase):
                     expected,
                 )
 
+    # 测试种子数据覆盖全部六种副本状态。
     def test_seed_covers_all_copy_statuses(self):
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute("SELECT DISTINCT status FROM copy")
@@ -99,6 +109,7 @@ class CatalogueQueryTests(unittest.TestCase):
             {"available", "borrowed", "reserved", "damaged", "lost", "under_repair"},
         )
 
+    # 测试副本必须引用存在的书（外键），且改动会回滚。
     def test_insert_copy_foreign_key_and_rollback(self):
         connection = connect()
         try:
@@ -129,33 +140,39 @@ class CatalogueQueryTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 get_categories 已排序且包含 Computing 分类。
     def test_get_categories_sorted_and_contains_computing(self):
         with connect() as connection, connection.cursor() as cursor:
             categories = queries.get_categories(cursor)
         self.assertIn("Computing", categories)
         self.assertEqual(categories, sorted(categories))
 
+    # 测试按书名部分匹配能搜到 Clean Code。
     def test_search_title_partial_match(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.search_titles(cursor, q="clean", field="title")
         self.assertTrue(rows)
         self.assertIn("Clean Code", {r["title"] for r in rows})
 
+    # 测试按作者搜索能找到 Pride and Prejudice。
     def test_search_author_match(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.search_titles(cursor, q="austen", field="author")
         self.assertTrue(any("Pride and Prejudice" == r["title"] for r in rows))
 
+    # 测试 ISBN 搜索会忽略查询里的连字符。
     def test_search_isbn_ignores_hyphens(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.search_titles(cursor, q="978-0-13-235088-4", field="isbn")
         self.assertEqual([r["isbn"] for r in rows], ["9780132350884"])
 
+    # 测试全字段搜索也能匹配带连字符的 ISBN。
     def test_search_all_field_matches_hyphenated_isbn(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.search_titles(cursor, q="978-0-13-235088-4", field="all")
         self.assertEqual([r["isbn"] for r in rows], ["9780132350884"])
 
+    # 测试分类和可借筛选能与搜索组合使用。
     def test_search_combined_category_and_availability(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.search_titles(
@@ -167,6 +184,7 @@ class CatalogueQueryTests(unittest.TestCase):
         self.assertTrue(all(r["category"] == "Computing" for r in rows))
         self.assertTrue(all(r["available_copies"] > 0 for r in rows))
 
+    # 测试仅看可借的筛选返回分类结果的子集。
     def test_availability_filter_excludes_titles_without_available_copy(self):
         with connect() as connection, connection.cursor() as cursor:
             all_rows = queries.search_titles(cursor, category="Computing", limit=1000)
@@ -178,12 +196,14 @@ class CatalogueQueryTests(unittest.TestCase):
         self.assertLess(len(avail_ids), len(all_ids))
         self.assertTrue(avail_ids.issubset(all_ids))
 
+    # 测试 count_titles_matching 与搜索结果数量一致。
     def test_count_titles_matching_agrees_with_search(self):
         with connect() as connection, connection.cursor() as cursor:
             total = queries.count_titles_matching(cursor, category="History")
             rows = queries.search_titles(cursor, category="History", limit=1000)
         self.assertEqual(total, len(rows))
 
+    # 测试 get_recently_added 返回六本书且最新在前。
     def test_recently_added_newest_first(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.get_recently_added(cursor, limit=6)
@@ -191,6 +211,7 @@ class CatalogueQueryTests(unittest.TestCase):
         created = [r["created_at"] for r in rows]
         self.assertEqual(created, sorted(created, reverse=True))
 
+    # 测试 get_frequently_borrowed 与原始借阅次数查询一致。
     def test_frequently_borrowed_counts_loans(self):
         with connect() as connection, connection.cursor() as cursor:
             rows = queries.get_frequently_borrowed(cursor, limit=10)
@@ -215,6 +236,7 @@ class CatalogueQueryTests(unittest.TestCase):
 
 @unittest.skipUnless(_database_configured(), "No database configured; set DATABASE_URL")
 class CatalogueWriteTests(unittest.TestCase):
+    # 测试 create_title 插入一本书并拒绝重复 ISBN。
     def test_create_title_and_reject_duplicate_isbn(self):
         connection = connect()
         try:
@@ -233,6 +255,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 create_title 拒绝空的 ISBN。
     def test_create_title_requires_fields(self):
         connection = connect()
         try:
@@ -245,6 +268,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 create_title 去掉连字符并拒绝带连字符的重复 ISBN。
     def test_create_title_normalises_isbn(self):
         connection = connect()
         try:
@@ -265,6 +289,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 update_title 修改书名并拒绝冲突的 ISBN。
     def test_update_title_and_reject_duplicate_isbn(self):
         connection = connect()
         try:
@@ -284,6 +309,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 create_copy 拒绝重复条码、不存在的书和非法状态。
     def test_create_copy_validation(self):
         connection = connect()
         try:
@@ -305,6 +331,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 update_copy_status 在空闲状态间切换，并拒绝借出中的副本。
     def test_update_copy_status_transitions(self):
         connection = connect()
         try:
@@ -330,6 +357,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试 create_copy 在条码留空时自动生成 KB-XXXX 条码。
     def test_create_copy_auto_generates_barcode(self):
         connection = connect()
         try:
@@ -343,6 +371,7 @@ class CatalogueWriteTests(unittest.TestCase):
             connection.rollback()
             connection.close()
 
+    # 测试并发插入同一条码：数据库唯一键拦住第二个，应用层预检查拦不住。
     def test_concurrent_same_barcode_one_succeeds_one_fails(self):
         """Two admins entering the same barcode at once: the DB unique key,
         not the app-level pre-check, is what stops the duplicate."""
@@ -404,6 +433,7 @@ class CatalogueWriteTests(unittest.TestCase):
                 connection_a.close()
                 connection_b.close()
 
+    # 测试并发改同一副本状态：FOR UPDATE 行锁串行化，后者胜出且不丢更新。
     def test_concurrent_copy_status_updates_are_serialised(self):
         """Two admins updating the same copy at once: the FOR UPDATE row lock
         serialises them so the last writer wins without a lost update."""

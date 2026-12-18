@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+# 核心 SQL 片段：算每本书的可借数和总数，被多处查询复用。
 _TITLE_AGGREGATE_SELECT = """
     SELECT t.title_id, t.isbn, t.title, t.author, t.category,
            t.description, t.has_digital_version, t.created_at,
@@ -22,8 +23,8 @@ _TITLE_AGGREGATE_SELECT = """
 """
 
 
+# 返回所有书（含可借数/总数），最新在前。
 def get_all_titles(cursor):
-    """Return every title with its copy counts, newest first."""
     cursor.execute(
         _TITLE_AGGREGATE_SELECT
         + " GROUP BY t.title_id ORDER BY t.created_at DESC, t.title_id DESC"
@@ -31,8 +32,8 @@ def get_all_titles(cursor):
     return cursor.fetchall()
 
 
+# 按 title_id 返回一本书（含可借数/总数），不存在返回 None。
 def get_title(cursor, title_id):
-    """Return one title with its copy counts, or ``None`` if it does not exist."""
     cursor.execute(
         _TITLE_AGGREGATE_SELECT + " WHERE t.title_id = %s GROUP BY t.title_id",
         (title_id,),
@@ -40,8 +41,8 @@ def get_title(cursor, title_id):
     return cursor.fetchone()
 
 
+# 返回某本书的全部实体副本（条码/状态/位置）。
 def get_copies_for_title(cursor, title_id):
-    """Return every physical copy belonging to a title, ordered by copy_id."""
     cursor.execute(
         "SELECT copy_id, title_id, barcode, status, location "
         "FROM copy WHERE title_id = %s ORDER BY copy_id",
@@ -50,12 +51,8 @@ def get_copies_for_title(cursor, title_id):
     return cursor.fetchall()
 
 
+# 只数 status='available' 的副本数。
 def count_available_copies(cursor, title_id):
-    """Return the number of copies of a title currently available to borrow.
-
-    Only ``available`` copies count; ``reserved``, ``borrowed``, ``damaged``,
-    ``lost`` and ``under_repair`` copies are not available.
-    """
     cursor.execute(
         "SELECT COUNT(*) AS available_copies FROM copy "
         "WHERE title_id = %s AND status = 'available'",
@@ -65,8 +62,8 @@ def count_available_copies(cursor, title_id):
     return row["available_copies"] if row else 0
 
 
+# 返回目录里书的总数。
 def count_titles(cursor):
-    """Return the total number of titles in the catalogue."""
     cursor.execute("SELECT COUNT(*) AS total FROM title")
     return cursor.fetchone()["total"]
 
@@ -78,14 +75,14 @@ def count_titles(cursor):
 _SEARCH_FIELDS = ("all", "title", "author", "isbn")
 
 
+# 返回去重后的分类列表，按字母排序。
 def get_categories(cursor):
-    """Return the distinct catalogue categories, sorted alphabetically."""
     cursor.execute("SELECT DISTINCT category FROM title ORDER BY category")
     return [row["category"] for row in cursor.fetchall()]
 
 
+# 返回最新添加的几本书（首页用）。
 def get_recently_added(cursor, limit=6):
-    """Return the most recently added titles, newest first."""
     cursor.execute(
         _TITLE_AGGREGATE_SELECT
         + " GROUP BY t.title_id ORDER BY t.created_at DESC, t.title_id DESC LIMIT %s",
@@ -94,14 +91,8 @@ def get_recently_added(cursor, limit=6):
     return cursor.fetchall()
 
 
+# 返回借阅次数最多的书（跨模块读 loan 表）。
 def get_frequently_borrowed(cursor, limit=6):
-    """Return titles ordered by number of loan records, most borrowed first.
-
-    Reads the shared ``loan`` table owned by the Borrowing module: every loan
-    row links to its title through ``copy``, so the borrowing frequency of a
-    title is ``COUNT(loan.loan_id)``. Returns an empty list when there are no
-    loan records (rather than inventing statistics).
-    """
     cursor.execute(
         """
         SELECT t.title_id, t.title, t.author, t.category, t.cover_url,
@@ -118,22 +109,18 @@ def get_frequently_borrowed(cursor, limit=6):
     return cursor.fetchall()
 
 
+# 转义 %、_ 和反斜杠，让用户输入按字面匹配。
 def _escape_like(value):
-    """Escape LIKE wildcards so user input is matched literally."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+# 去掉 ISBN 里的空格和连字符。
 def _normalise_isbn(value):
-    """Remove spaces and hyphens so ISBN-10/ISBN-13 variants match one field."""
     return re.sub(r"[\s-]+", "", value or "")
 
 
+# 拼搜索的 WHERE 条件和参数（参数化，防注入）。
 def _build_filters(q=None, field="all", category=None, available_only=False):
-    """Build a parameterised WHERE clause plus its parameters.
-
-    Every value is passed as a query parameter (never interpolated), and user
-    ``%``/``_`` characters are escaped so they match literally.
-    """
     clauses = []
     params = []
     if q:
@@ -165,6 +152,7 @@ def _build_filters(q=None, field="all", category=None, available_only=False):
     return where, params
 
 
+# 返回一页匹配搜索/筛选条件的书。
 def search_titles(
     cursor,
     *,
@@ -188,6 +176,7 @@ def search_titles(
     return cursor.fetchall()
 
 
+# 返回匹配搜索/筛选条件的总数（用于分页）。
 def count_titles_matching(
     cursor, *, q=None, field="all", category=None, available_only=False
 ):
@@ -201,18 +190,22 @@ def count_titles_matching(
 # Inventory writes (librarian add/edit title, register copy, change status).
 # ---------------------------------------------------------------------------
 
+# 副本的六种状态。
 COPY_STATUSES = ("available", "borrowed", "reserved", "damaged", "lost", "under_repair")
 
 # Statuses a librarian may set directly on an idle copy. ``borrowed`` and
 # ``reserved`` are owned by the Borrowing and Reservation modules and are never
 # set from the catalogue inventory page.
+# 馆员能直接设置的四种空闲状态（borrowed/reserved 归别的模块管）。
 INVENTORY_STATUSES = ("available", "damaged", "lost", "under_repair")
 
 
+# catalogue 写入被校验或业务规则拒绝时抛出的异常。
 class CatalogueError(Exception):
     """A catalogue write was refused by validation or a business rule."""
 
 
+# 必填校验：空值抛 CatalogueError。
 def _require(value, label):
     value = (value or "").strip()
     if not value:
@@ -220,13 +213,14 @@ def _require(value, label):
     return value
 
 
+# 可选字段去空格，空值返回 None。
 def _clean_optional(value):
     value = (value or "").strip()
     return value or None
 
 
+# 按状态给默认位置（损坏/维修→Repair room，丢失→Missing）。
 def _default_location(status):
-    """Location convention for idle copy states (matches the seed data)."""
     if status in ("damaged", "under_repair"):
         return "Repair room"
     if status == "lost":
@@ -234,8 +228,8 @@ def _default_location(status):
     return None
 
 
+# 生成下一个 KB-XXXX 条码。
 def _next_barcode(cursor):
-    """Return the next ``KB-XXXX`` barcode after the highest existing one."""
     cursor.execute(
         "SELECT MAX(CAST(SUBSTRING(barcode, 4) AS UNSIGNED)) AS n "
         "FROM copy WHERE barcode REGEXP '^KB-[0-9]+$'"
@@ -245,6 +239,7 @@ def _next_barcode(cursor):
     return f"KB-{int(current) + 1:04d}"
 
 
+# 新增一本书：ISBN 规范化并查重。
 def create_title(
     cursor,
     *,
@@ -280,6 +275,7 @@ def create_title(
     return cursor.lastrowid
 
 
+# 编辑一本书：FOR UPDATE 锁行并查重（排除自己）。
 def update_title(
     cursor,
     title_id,
@@ -325,12 +321,8 @@ def update_title(
     )
 
 
+# 按书名找 title_id（大小写不敏感）。
 def find_title_id_by_name(cursor, name):
-    """Return the ``title_id`` matching a title name, or ``None`` if no match.
-
-    Match is exact but case-insensitive (MySQL's ``*_ci`` collation). If several
-    titles share the name, the lowest ``title_id`` wins.
-    """
     name = (name or "").strip()
     if not name:
         return None
@@ -342,8 +334,8 @@ def find_title_id_by_name(cursor, name):
     return row["title_id"] if row else None
 
 
+# 注册一个实体副本：条码留空自动生成并查重。
 def create_copy(cursor, *, title_id, barcode, status="available", location=None):
-    """Register a physical copy for a title and return its new ``copy_id``."""
     if status not in INVENTORY_STATUSES:
         raise CatalogueError("Invalid copy status.")
     barcode = (barcode or "").strip()
@@ -367,13 +359,8 @@ def create_copy(cursor, *, title_id, barcode, status="available", location=None)
     return cursor.lastrowid
 
 
+# 改副本状态：FOR UPDATE 锁行，拒绝 borrowed/reserved。
 def update_copy_status(cursor, copy_id, status, location=None):
-    """Change a copy's status between the idle inventory states.
-
-    Only transitions among ``available``, ``damaged``, ``lost`` and
-    ``under_repair`` are allowed. ``borrowed`` and ``reserved`` copies are
-    owned by the Borrowing and Reservation modules and are left untouched.
-    """
     if status not in INVENTORY_STATUSES:
         raise CatalogueError("Invalid copy status.")
 
