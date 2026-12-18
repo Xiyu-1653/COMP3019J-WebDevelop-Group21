@@ -24,6 +24,7 @@ from app.services import (
 reservations_bp = Blueprint("reservations", __name__)
 
 
+# 把路由要用到的数据库连接函数和四个预约服务模块打包成字典返回。
 def load_reservations():
     """Return the reservation services used by these routes."""
     return {
@@ -35,6 +36,7 @@ def load_reservations():
     }
 
 
+# 跳回管理员预约历史页，并带上当前的筛选条件和页码。
 def _history_redirect():
     """Return to the reservation list with the current filters and page."""
     return redirect(
@@ -48,6 +50,7 @@ def _history_redirect():
     )
 
 
+# 读者“我的预约”页面：显示当前读者的预约，分成未处理和已处理两块。
 @reservations_bp.get("/my/reservations")
 @login_required
 def my_reservations():
@@ -100,9 +103,11 @@ def my_reservations():
     )
 
 
+# 管理员预约历史页每页显示的条数。
 RESERVATION_PAGE_SIZE = 10
 
 
+# 管理员预约历史页：按状态/书名/读者筛选，每页 10 条分页显示。
 @reservations_bp.get("/desk/reservations")
 @librarian_required
 def reservation_history():
@@ -165,6 +170,7 @@ def reservation_history():
     )
 
 
+# 旧的历史页网址，重定向到新的 /desk/reservations 并保留筛选参数。
 @reservations_bp.get("/desk/reservations/history")
 @librarian_required
 def reservation_history_old():
@@ -174,6 +180,7 @@ def reservation_history_old():
     )
 
 
+# 读者预约一本书：排到这本书队伍末尾，若正好有可借副本就立刻分给他。
 @reservations_bp.post("/title/<int:title_id>/reserve")
 @role_required("reader")
 def place_hold(title_id):
@@ -241,6 +248,7 @@ def place_hold(title_id):
     return redirect(url_for("reservations.my_reservations"))
 
 
+# 逐条取消预约，每条单独提交，单条失败不影响其他预约。
 def _cancel_reservations(reservation_ids):
     """Cancel each reservation separately so one failure does not block the rest."""
     reservations = load_reservations()
@@ -271,6 +279,7 @@ def _cancel_reservations(reservation_ids):
         flash(message)
 
 
+# 取消读者勾选的多条预约。
 @reservations_bp.post("/reservations/cancel")
 @login_required
 def cancel_selected():
@@ -290,6 +299,7 @@ def cancel_selected():
     return redirect(url_for("reservations.my_reservations"))
 
 
+# 取消指定的单条预约。
 @reservations_bp.post("/reservations/<int:reservation_id>/cancel")
 @login_required
 def cancel(reservation_id):
@@ -299,6 +309,7 @@ def cancel(reservation_id):
     return redirect(url_for("reservations.my_reservations"))
 
 
+# 管理员确认领取：调用借还模块把预留副本正式借给读者。
 @reservations_bp.post("/desk/collect")
 @librarian_required
 def collect():
@@ -323,6 +334,7 @@ def collect():
     return _history_redirect()
 
 
+# 管理员替读者取消预约。
 @reservations_bp.post("/desk/reservations/<int:reservation_id>/cancel")
 @librarian_required
 def cancel_for_reader(reservation_id):
@@ -346,6 +358,7 @@ def cancel_for_reader(reservation_id):
     return _history_redirect()
 
 
+# 管理员延长待领取预约的领取期限（1~30 天）。
 @reservations_bp.post("/desk/reservations/<int:reservation_id>/extend")
 @librarian_required
 def extend_reservation(reservation_id):

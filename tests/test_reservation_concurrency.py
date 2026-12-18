@@ -21,6 +21,7 @@ from app.services.reservation_queue import create_reservation
 from tests.mysql_guard import activate_test_database, selected
 
 
+# 让多个线程在同一时刻一起执行动作（用 Barrier 对齐起跑），谁报错就把错误本身当结果返回。
 def _race(actions):
     barrier = Barrier(len(actions))
 
@@ -39,23 +40,28 @@ def _race(actions):
     selected("RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"),
     "Set RUN_CIRCULATION_DB_TESTS=1 and CIRCULATION_TEST_DATABASE_URL to a dedicated test database",
 )
+# 预约并发测试：用真实 MySQL 同时执行操作，验证锁和约束能防止重复/冲突（需要单独的测试数据库）。
 class ReservationConcurrencyTests(unittest.TestCase):
+    # 整个测试类开始前：把环境切到专门的测试数据库。
     @classmethod
     def setUpClass(cls):
         cls._restore_database = activate_test_database(
             "RUN_CIRCULATION_DB_TESTS", "CIRCULATION_TEST_DATABASE_URL"
         )
 
+    # 整个测试类结束后：恢复原来的数据库环境。
     @classmethod
     def tearDownClass(cls):
         cls._restore_database()
 
+    # 每个测试开始前：生成随机标记，记录这次创建的测试用户和书，方便结束后清理。
     def setUp(self):
         self.token = uuid4().hex[:12]
         self.users = []
         self.titles = []
         self.addCleanup(self.cleanup)
 
+    # 每个测试结束后：把这次测试插入的用户、副本、书、预约、借阅、费用、通知全部删掉。
     def cleanup(self):
         with connect() as connection, connection.cursor() as cursor:
             for user_id in self.users:
@@ -73,6 +79,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
                 cursor.execute("DELETE FROM user WHERE user_id = %s", (user_id,))
             connection.commit()
 
+    # 往数据库插一个测试用户（默认读者，也可指定 librarian），返回用户编号。
     def add_user(self, role="reader"):
         name = f"{self.token}-{role[0]}-{len(self.users)}"
         category = "undergraduate" if role == "reader" else None
@@ -86,6 +93,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
         self.users.append(user_id)
         return user_id
 
+    # 往数据库插一本测试书和指定数量的副本（默认 1 本可借），返回书名编号和副本编号列表。
     def add_title(self, copies=1, status="available"):
         isbn = f"{self.token}{len(self.titles)}"[:20]
         with connect() as connection, connection.cursor() as cursor:
@@ -105,6 +113,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
         self.titles.append(title_id)
         return title_id, ids
 
+    # 模拟一次预约操作：创建预约，有可借副本就尝试分配，最后一起提交；遇到唯一约束冲突就回滚。
     def reserve(self, reader_id, title_id):
         with connect() as connection, connection.cursor() as cursor:
             try:
@@ -123,6 +132,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
                 connection.rollback()
                 raise
 
+    # 查出这本书当前的预约、副本列表和未归还的借阅数量，用来检查并发操作后的结果。
     def rows(self, title_id):
         with connect() as connection, connection.cursor() as cursor:
             cursor.execute(
@@ -141,6 +151,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
             loans = cursor.fetchone()["n"]
         return reservations, copies, loans
 
+    # 同一个读者同时对同一本书点两次预约：只能成功一次（靠数据库唯一约束拦住）。
     def test_same_reader_cannot_open_two_reservations_for_one_title(self):
         reader = self.add_user()
         title_id, _copies = self.add_title()
@@ -162,6 +173,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
         if ready:
             self.assertEqual(copies[0]["status"], "reserved")
 
+    # 两个读者同时预约只有一本可借副本的书：只有一个能拿到 ready，另一个保持排队。
     def test_two_readers_cannot_be_allocated_the_same_copy(self):
         first = self.add_user()
         second = self.add_user()
@@ -182,6 +194,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
         self.assertEqual(loans, 0)
         self.assertLessEqual(ready[0]["reservation_id"], waiting[0]["reservation_id"])
 
+    # 读者取消预约和馆员确认领取同时进行：只能成功一个，数据保持一致。
     def test_cancel_and_collect_cannot_both_succeed(self):
         from app.services.circulation_collection import collect_with_cursor
         from app.services.circulation_service import DeskError
@@ -227,6 +240,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
             self.assertIn(copies[0]["status"], ("available", "reserved"))
         self.assertTrue(any(isinstance(item, (DeskError, ReservationError)) for item in results))
 
+    # 刚到截止时间同时触发过期处理和领取：过期胜出，预约变 expired、副本可借、只发一条过期通知。
     def test_deadline_equality_expires_and_cannot_also_be_collected(self):
         from app.services.circulation_collection import collect_with_cursor
 
@@ -266,6 +280,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
             )
             self.assertEqual(cursor.fetchone()["n"], 1)
 
+    # 两次过期处理同时跑：不重复发通知，副本只传给一个下一位。
     def test_two_expiration_passes_do_not_duplicate_notifications_or_copies(self):
         holder = self.add_user()
         waiter = self.add_user()
@@ -302,6 +317,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
             counts = {row["message"]: row["n"] for row in cursor.fetchall()}
         self.assertEqual(sum(counts.values()), 2)
 
+    # 两个馆员同时确认领取同一条待领取预约：只有一个成功，只产生一条借阅记录。
     def test_two_librarians_cannot_collect_one_ready_reservation(self):
         from app.services.circulation_collection import collect
 
@@ -328,6 +344,7 @@ class ReservationConcurrencyTests(unittest.TestCase):
         self.assertEqual(copies[0]["status"], "borrowed")
         self.assertEqual(loans, 1)
 
+    # 还书和另一个读者同时预约同一本书：副本最终状态和预约状态要一致（不会出现借出又有 ready 预约等矛盾）。
     def test_return_and_new_reservation_keep_one_copy_state(self):
         from app.services import circulation_service as service
 

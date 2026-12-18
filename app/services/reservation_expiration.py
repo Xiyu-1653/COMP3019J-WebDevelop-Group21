@@ -6,6 +6,8 @@ REMINDER_MESSAGE = "Your reserved copy must be collected within 24 hours."
 
 
 def process_expired_reservations(cursor, whole_day=False):
+    #找出已经过了领取截止时间、还没来拿的“待领取”预约，把它们标成“已过期”并通知读者；
+    # 然后把这本副本交给下一个排队的人，没人排队就放回架上可借。
     """Expire overdue reservations and pass copies along in FIFO order.
 
     By default only deadlines that have already passed are expired. With
@@ -22,12 +24,12 @@ def process_expired_reservations(cursor, whole_day=False):
     config = cursor.fetchone()
     if config is None:
         raise ValueError("Missing collection_window_days configuration.")
-    collection_days = int(config["config_value"])
+    collection_days = int(config["config_value"])  #过期条件
 
     deadline_filter = (
         "DATE(collect_deadline) <= CURDATE()"
         if whole_day
-        else "collect_deadline <= NOW()"
+        else "collect_deadline <= NOW()"  #查出所有过期预约锁住
     )
     cursor.execute(
         f"""
@@ -40,7 +42,7 @@ def process_expired_reservations(cursor, whole_day=False):
     )
     expired = cursor.fetchall()
 
-    for reservation in expired:
+    for reservation in expired:  #把过期的预约标成已过期，通知读者，然后把副本交给下一个排队的人，没人排队就放回架上可借
         cursor.execute(
             """
             UPDATE reservation
@@ -62,10 +64,10 @@ def process_expired_reservations(cursor, whole_day=False):
             ),
         )
 
-        next_reservation = get_first_waiting_reservation(
-            cursor, reservation["title_id"], lock=True
+        next_reservation = get_first_waiting_reservation(  #看有没有下一个排队的
+            cursor, reservation["title_id"], lock=True  #取出过期预约原来站着的副本
         )
-        copy_id = reservation["allocated_copy_id"]
+        copy_id = reservation["allocated_copy_id"]  #如果没人排队就改回avalible
         if next_reservation is None:
             cursor.execute(
                 "UPDATE copy SET status = 'available' WHERE copy_id = %s",
@@ -73,7 +75,7 @@ def process_expired_reservations(cursor, whole_day=False):
             )
             continue
 
-        cursor.execute(
+        cursor.execute(  #如果有人排队就把书给下一位
             """
             UPDATE reservation
             SET status = 'ready', allocated_copy_id = %s,
@@ -100,10 +102,10 @@ def process_expired_reservations(cursor, whole_day=False):
     return len(expired)
 
 
-def send_collection_reminders(cursor):
+def send_collection_reminders(cursor):  #即将到期提醒
     """Create a reminder for ready reservations due within 24 hours.
 
-    Returns the number of reminders created. The caller owns the transaction.
+    Returns the number of reminders created. The caller owns the transaction.  #找出所有截止时间在24小时内的预约，给他们发提醒通知
     """
     cursor.execute(
         """
@@ -119,7 +121,7 @@ def send_collection_reminders(cursor):
     due_soon = cursor.fetchall()
 
     created = 0
-    for reservation in due_soon:
+    for reservation in due_soon:  #逐条检查是否已经提醒
         cursor.execute(
             """
             SELECT 1 FROM notification
@@ -128,9 +130,9 @@ def send_collection_reminders(cursor):
             """,
             (reservation["reservation_id"], REMINDER_MESSAGE),
         )
-        if cursor.fetchone() is not None:
+        if cursor.fetchone() is not None:  
             continue
-        cursor.execute(
+        cursor.execute(  #发提醒并计数
             """
             INSERT INTO notification (user_id, reservation_id, message)
             VALUES (%s, %s, %s)
